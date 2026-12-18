@@ -86,17 +86,17 @@ button{font:inherit;color:inherit}button:focus-visible,a:focus-visible,input:foc
 .capture{position:fixed;left:-10000px;top:0;width:360px;height:360px}
 #notice{position:fixed;z-index:20;bottom:20px;left:50%;transform:translateX(-50%);padding:10px 18px;border-radius:24px;background:var(--green);color:white;box-shadow:0 6px 24px #244d3828}
 #notice:empty{display:none}
-#app .return{text-decoration:none;color:var(--green);font-weight:700}
+#app .return{pointer-events:auto;display:inline-flex;align-items:center;min-height:36px;text-decoration:none;color:var(--green);font-weight:700}
 @media(max-width:700px){
  .mast{height:62px;flex-basis:62px;padding:0 17px}
  .hero{min-height:calc(100svh - 62px)}
  .headline{padding-top:32px}
  .headline h1{font-size:50px}
  .headline p{font-size:17px}
- #showcase{height:clamp(300px,48svh,440px);width:120%}
+ #showcase{height:clamp(300px,48svh,440px);width:100%}
  .launch{bottom:48px}
  .steps{overflow-x:auto;justify-content:flex-start;padding-bottom:3px}
- .steps span{flex:1 0 auto;font-size:12px}
+ .steps span{flex:1 0 auto;font-size:12px;gap:3px}
  .steps span b{width:24px}
  .flow{width:calc(100% - 28px);margin-top:0}
  .flow>h1{font-size:25px;margin:24px 0 20px}

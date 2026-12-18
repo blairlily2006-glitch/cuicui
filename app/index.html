@@ -15,8 +15,8 @@
     <a href="#/collection" class="collection"><i class="icon" style="--i:url(vendor/lucide/icons/heart.svg)"></i>我的作品</a>
   </header>
   <div id="page"></div>
-  <div id="notice" role="status"></div>
 </main>
+<div id="notice" role="status"></div>
 <div class="app" id="app" hidden>
   <canvas id="gl" tabindex="0" aria-label="脆皮捏捏。用摄像头认手来捏，也可以用鼠标按住它。"></canvas>
   <canvas id="ov" aria-hidden="true"></canvas>
@@ -28,6 +28,7 @@
       <div class="preview" id="preview" hidden><video id="vid" playsinline muted></video><canvas id="pv"></canvas></div>
     </div>
     <div class="btns">
+      <button id="saveGame" type="button" hidden>收藏作品</button>
       <button id="recBtn" type="button" hidden>录一段</button>
       <button id="camBtn" type="button">打开摄像头</button>
       <button id="skelBtn" type="button" aria-pressed="true">骨架 开</button>

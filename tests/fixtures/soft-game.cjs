@@ -19,8 +19,11 @@ module.exports = async function createSoftGame() {
   };
   const document = {createElement: () => ({getContext: () => paint})};
   const scripts = Array.from(read('index.html').matchAll(/<script src="(src\/[^"]+)"/g), match => read(match[1]));
-  const {createSoftBody, createToyCatalog, createPressContact, AppleStack} = Function('document','matchMedia',
-    scripts.join('\n') + '\nreturn {createSoftBody, createToyCatalog, createPressContact, AppleStack};'
+  const models = read('src/studio/models.js').replace("import * as T from 'three';","").replaceAll('export ','');
+  const {createSoftBody, createToyCatalog, createPressContact, AppleStack, studio} = Function('document','matchMedia',
+    scripts.join('\n') + `\nfunction studio(T){${models}
+      return {ids,squishy,makeToy,geometryFor,waxLayer,front};}
+      return {createSoftBody, createToyCatalog, createPressContact, AppleStack, studio};`
   )(document,()=>({matches:true}));
   const scene = new THREE.Scene(), fingers = new Map(), events = {cracks:0, crush:0, land:0, ticks:0, squish:0};
   const model = createSoftBody({
@@ -28,6 +31,6 @@ module.exports = async function createSoftGame() {
     renderer: {capabilities: {getMaxAnisotropy: () => 1}},
     feedback: {snap: noop, crush: noop, splash: noop, vibrate: noop, crinkle: noop}
   });
-  return {THREE, scene, fingers, model, toys:createToyCatalog(), createPressContact,
+  return {THREE, scene, fingers, events, model, toys:createToyCatalog(), createPressContact, studio:studio(THREE),
     createAppleStack:()=>new AppleStack(THREE,null,events)};
 };

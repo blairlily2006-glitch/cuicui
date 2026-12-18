@@ -204,18 +204,9 @@ float wrinkle(vec2 q){
     shellU.uEdge.value.set(...shell.edge);
     shellU.uEdgeAmt.value = shell.edgeAmt;
     shellU.uSpeck.value = shell.speck;
-    const studio = toy.studio;
-    if (studio) {
-      shellMat.color.set(studio.waxColor || '#ffffff');
-      shellMat.opacity = clamp(studio.waxOpacity ?? 0.62, 0.08, 0.96);
-      shellMat.transparent = shellMat.opacity < 0.999;
-      shellMat.depthWrite = !shellMat.transparent;
-    } else {
-      shellMat.color.set('#ffffff');
-      shellMat.opacity = 1;
-      shellMat.transparent = false;
-      shellMat.depthWrite = true;
-    }
+    shellMat.vertexColors = !!toy.studio;
+    shellMat.transparent = !!toy.studio;
+    shellMat.depthWrite = !toy.studio;
     shellMat.needsUpdate = true;
     coreMat.color.set(toy.core);
     coreMat.sheenColor.set(toy.coreSheen);

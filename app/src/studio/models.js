@@ -20,7 +20,7 @@ export const catalog = {
 };
 export const ids = Object.keys(catalog);
 export const members = n => ids.slice(n*4,n*4+4);
-export const physicsReady = shapeId => shapeId === 'strawberry';
+export const physicsReady = shapeId => ids.includes(shapeId);
 export function squishy(shapeId,variant=0) {
   const info=catalog[shapeId];
   return {schemaVersion:1, shapeId, variant, name:info.name, palette:[...info.colors],
@@ -35,7 +35,14 @@ export function shapeOf({shapeId:id,variant:v}) {
   return (x,y,z)=>{
     switch(id){
       case 'toast':return box(x,y,z,v?3.6:6,.86+.07*y,.86,.46);
-      case 'chocolate':return box(x,y,z,8,1,v?.56:.84,.32);
+      case 'chocolate':{
+        // Sculpt the six squares into the paintable surface.
+        const h=v?.56:.84;
+        const [u,w,d]=box(x,y,z,8,1,h,.32);
+        const dx=(u-.64*Math.round(u/.64))/.29,dy=(Math.abs(w)/h-.48)/.435;
+        const relief=.085*Math.exp(-(dx**6+dy**6));
+        return [u,w,d+relief*T.MathUtils.smoothstep(d,.18,.29)];
+      }
       case 'pop':return box(x,y,z,v?6:3,.69,.94,.45);
       case 'tart':return box(x,y,z,2.5,.97,.97,v?.65:.44);
       case 'orange':return [x,y*(v?.73:.9),z*.92];
@@ -198,8 +205,6 @@ export function details(work,mesh,smile=false){
   }
   if(id==='toast')attach(.04,.45,g=>clay(g,c,0,0,.06,.226,.17,.076,-.23,cubeGeo));
   if(id==='tart')for(let i=0;i<7;i++)attach(.57*Math.cos(i*2),.53*Math.sin(i*2),g=>clay(g,c,0,0,0,.09,.047,.018,i));
-  if(id==='chocolate')for(let i=-1;i<=1;i++)for(const s of [-1,1])
-    attach(i*.64,s*(variant?.27:.405),g=>clay(g,a,0,0,.024,.298,variant?.25:.38,.087,0,cubeGeo),true);
   if(id==='orange')attach(0,variant?.63:.73,g=>{
     clay(g,c,0,.16,-.12,.065,.18,.07,.09);
     clay(g,b,.22,.215,-.07,.29,.12,.08,.46);
@@ -249,4 +254,52 @@ export function dispose(group){
     obj.material?.dispose();
   });
   group.removeFromParent();
+}
+
+export const waxColors=['#ffffff','#fff9ed','#ffc5d4','#ffe08a','#b9dcff'];
+const tints=waxColors.map(c=>new T.Color(c).toArray());
+export const waxFinish=({gloss=65})=>({
+  roughness:.6-.0045*gloss,clearcoat:.18+.008*gloss,clearcoatRoughness:.5-.004*gloss
+});
+// Zero is bare clay. Older drafts used 1 for every coated face.
+export function waxLayer(wax){
+  const {mask}=wax,rgba=new Float32Array(mask.length*4),depth=new Float32Array(mask.length);
+  let sum=0,count=0;
+  for(let f=0;f<mask.length;f++){
+    const code=mask[f];
+    if(!code)continue;
+    const tint=code===1?wax.color:code%10;
+    const amount=(code===1?wax.thickness:Math.floor(code/10))/100;
+    rgba.set(tints[tint],4*f);
+    rgba[4*f+3]=(tint===0?.14:.31)+amount*(tint===0?.21:.34);
+    depth[f]=.009+.022*amount;
+    sum+=depth[f];count++;
+  }
+  return {rgba,depth,mean:count?sum/count:0};
+}
+
+export function makeToy(data){
+  const mesh=new T.Mesh(geometryFor(data),new T.MeshStandardMaterial());
+  const decorationGroup=details(data,mesh);
+  dispose(mesh);
+  const layer=waxLayer(data.wax),finish=waxFinish(data.wax);
+  const name=data.title||data.name;
+  return {
+    label:`${name} · 我的作品`,name,background:'#fff8f0',resetLabel:'重新捏一捏',
+    help:'这是你亲手制作的作品。',shape:shapeOf(data),
+    draw(ctx,w,h){ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);},
+    core:'#ffffff',coreSheen:'#fff1e4',chip:['#fffdf5','#fcebe0'],crumb:['#ffffff','#fbeade'],
+    shell:{thickness:layer.mean,rough:finish.roughness,coat:finish.clearcoat,
+      coatRough:finish.clearcoatRoughness,edge:[1,1,1],edgeAmt:.25,speck:0},
+    flex:.09,hardness:.48,displayScale:.84,studio:{
+      bodyColors:bodyColors(data),waxMask:data.wax.mask,layer,decorationGroup,
+      dispose:()=>dispose(decorationGroup),
+      sync(geo,shell){
+        for(const obj of decorationGroup.children){
+          const pin=obj.userData.pin;
+          align(obj,pin,geo,shell,layer.depth[pin.face]);
+        }
+      }
+    }
+  };
 }

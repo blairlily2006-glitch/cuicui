@@ -27,6 +27,8 @@ function createSoftBody({THREE, renderer, scene, sun, fingers, events: ev, feedb
     coreGeo.setAttribute('position',new THREE.BufferAttribute(points,3).setUsage(THREE.DynamicDrawUsage));
     coreGeo.setAttribute('normal',new THREE.BufferAttribute(new Float32Array(3*vertexCount),3).setUsage(THREE.DynamicDrawUsage));
     coreGeo.setAttribute('rest',new THREE.BufferAttribute(surface.original,3));
+    coreGeo.setAttribute('restPose',new THREE.BufferAttribute(restPoints,3));
+    coreGeo.setAttribute('restNormal',new THREE.BufferAttribute(restNormals,3));
     coreGeo.setAttribute('juice',new THREE.BufferAttribute(juiceStain,1).setUsage(THREE.DynamicDrawUsage));
     coreGeo.setAttribute('color',new THREE.BufferAttribute(new Float32Array(3*vertexCount).fill(1),3));
   }
@@ -40,28 +42,6 @@ function createSoftBody({THREE, renderer, scene, sun, fingers, events: ev, feedb
   const ELL={x:0,y:0.6,z:0,ax:1,ay:0.5,az:1};
   let pieces=[],joints=[],shellPoints,candySkin;
   let studioDetails=null;
-  const studioNormal=new THREE.Vector3(),studioA=new THREE.Vector3(),studioB=new THREE.Vector3(),studioC=new THREE.Vector3();
-  const studioZ=new THREE.Vector3(0,0,1);
-  function updateStudioDetails(){
-    if(!studioDetails)return;
-    const index=coreGeo.index.array;
-    for(const obj of studioDetails.children){
-      const pin=obj.userData.pin,face=pin?.face,weights=pin?.weights;
-      if(!Number.isInteger(face)||face<0||face*3+2>=index.length||!weights||weights.length<3)continue;
-      const ia=index[face*3],ib=index[face*3+1],ic=index[face*3+2];
-      studioA.fromArray(points,ia*3);studioB.fromArray(points,ib*3);studioC.fromArray(points,ic*3);
-      obj.position.set(0,0,0)
-        .addScaledVector(studioA,weights[0])
-        .addScaledVector(studioB,weights[1])
-        .addScaledVector(studioC,weights[2]);
-      studioNormal.subVectors(studioB,studioA).cross(studioC.clone().sub(studioA)).normalize();
-      if(studioNormal.x*studioA.x+studioNormal.y*studioA.y+studioNormal.z*studioA.z<0)studioNormal.negate();
-      obj.position.addScaledVector(studioNormal,(toy.studio ? T+0.006 : 0.018)+(pin.lift||0));
-      obj.quaternion.setFromUnitVectors(studioZ,studioNormal);
-      obj.rotateZ((pin.rotation||0)*Math.PI/180);
-      obj.scale.setScalar(pin.size||1);
-    }
-  }
   function integrity(p){
     let sw=0,si=0;
     for(const P of pieces){
@@ -854,7 +834,6 @@ function createSoftBody({THREE, renderer, scene, sun, fingers, events: ev, feedb
   let uiTick=0;
   function syncScene(){
     coreGeo.attributes.position.needsUpdate=true;coreGeo.computeVertexNormals();
-    updateStudioDetails();
     if(candySkin&&!frozen)candySkin.sample(points,coreGeo.attributes.normal.array);
     let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9,z0=1e9,z1=-1e9;
     for(let i=0;i<3*vertexCount;i+=3){const x=points[i],y=points[i+1],z=points[i+2];if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;if(z<z0)z0=z;if(z>z1)z1=z;}
@@ -873,9 +852,10 @@ function createSoftBody({THREE, renderer, scene, sun, fingers, events: ev, feedb
         att+=P.area0;
       }
     }
+    toy.studio?.sync(coreGeo,shell);
     if(toy.pistachio)pistachioTopping.sync(surface,shell,points,coreGeo.attributes.normal.array,T);
     syncChips();
-    coverage=clamp(att/shell.area,0,1);
+    coverage=shell.area?clamp(att/shell.area,0,1):0;
     let any=false;
     for(let k=0;k<MAXC;k++){
       const c=crumbs[k];if(!c.on)continue;any=true;
@@ -886,7 +866,7 @@ function createSoftBody({THREE, renderer, scene, sun, fingers, events: ev, feedb
     // 壳碎掉四成以上，才露出「揉圆」按钮
     if(++uiTick%8===0){
       const whole=candySkin?clamp((att-fissured)/shell.area,0,1):coverage;
-      if(whole<0.6)onCanRoll();
+      if(whole<0.6&&!toy.studio)onCanRoll();
     }
   }
   const target=new THREE.Vector3(0,0,0);
@@ -900,6 +880,10 @@ function createSoftBody({THREE, renderer, scene, sun, fingers, events: ev, feedb
       camera.lookAt(target);camera.updateMatrixWorld();
       // 只量复位时的实体和包装。桌面、投影以及按出来的形变都不参与取景。
       const meshes=toy.twistWrap?[candyWrapper.film]:toy.bag?bagGroup.children:pieces.map(p=>p.mesh);
+      if(studioDetails){
+        meshes.push(coreMesh);
+        studioDetails.traverse(obj=>{if(obj.isMesh)meshes.push(obj);});
+      }
       restingFrame=ToyFrame.fromMeshes(camera,meshes);
       if(toy.twistWrap)sun.position.set(-3.0,2.9,tableZ+5.9);
       else if(toy.bag)sun.position.set(-1.8,2.2,tableZ+6.5);
@@ -1005,10 +989,7 @@ function createSoftBody({THREE, renderer, scene, sun, fingers, events: ev, feedb
   }
 
   function select(nextToy) {
-    if(toy?.studio?.decorationGroup){
-      window.__niniStudioAdapter?.disposeToy?.(toy);
-      studioDetails=null;
-    }
+    toy?.studio?.dispose();
     toy=nextToy;
     restingFrame=null;
     setSurfaceMesh(toy.mold||sphereMesh);
@@ -1063,7 +1044,11 @@ function createSoftBody({THREE, renderer, scene, sun, fingers, events: ev, feedb
     velocity.fill(0);
   }
   function updateFreeze(){
-    if(fingers.size<lastFingerN)bakeShape();
+    if(fingers.size<lastFingerN){
+      bakeShape();
+      if(toy.studio&&!fingers.size)rounding=1.1;
+    }
+    if(toy.studio&&fingers.size)rounding=0;
     lastFingerN=fingers.size;
     let steady=fingers.size>0;
     if(steady)for(const f of fingers.values())if(!f.steady){steady=false;break;}

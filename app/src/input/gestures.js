@@ -75,39 +75,56 @@ function createGestureInput({THREE, camera, fingers, getModel, getToy, soft, fee
     if(res)useResult(res);
   }
   function say(t,err){msgEl.textContent=t;msgEl.classList.toggle('err',!!err);}
+  let cameraRequest=0;
   async function startCam(){
+    const request=++cameraRequest;
     const go=$('#goBtn'),cb=$('#camBtn');go.disabled=true;cb.disabled=true;$('#start').hidden=false;
     say('正在打开摄像头…');
-    try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:720}},audio:false});}
-    catch(e){go.disabled=false;cb.disabled=false;
+    try{
+      const input=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:720}},audio:false});
+      if(request!==cameraRequest){for(const track of input.getTracks())track.stop();return;}
+      stream=input;
+      video.srcObject=stream;
+      await video.play();
+      if(request!==cameraRequest)return;
+    }
+    catch(e){
+      if(request!==cameraRequest)return;
+      stopCam();
       say(e&&e.name==='NotAllowedError'?'摄像头被拒绝了。点地址栏左边的图标，把摄像头改成“允许”，再点一次。'
         :(e&&e.name==='NotFoundError'?'没找到摄像头。插上后再点一次。':'摄像头没打开：'+((e&&(e.message||e.name))||'未知原因')),true);return;}
-    video.srcObject=stream;try{await video.play();}catch(e){}
-    if(!video.videoWidth)await new Promise(r=>video.addEventListener('loadedmetadata',r,{once:true}));
     vw=video.videoWidth||1280;vh=video.videoHeight||720;
     if(!landmarker){
       say('正在加载手部识别…');
-      try{landmarker=(await createHandTracker()).landmarker;}
-      catch(e){go.disabled=false;cb.disabled=false;stopCam();say('手部识别没加载出来：'+((e&&e.message)||e),true);return;}
+      try{
+        const tracker=(await createHandTracker()).landmarker;
+        if(request!==cameraRequest){tracker.close();return;}
+        landmarker=tracker;
+      }
+      catch(e){if(request!==cameraRequest)return;stopCam();say('手部识别没加载出来：'+((e&&e.message)||e),true);return;}
     }
     say('');camOn=true;$('#start').hidden=true;cb.disabled=false;cb.textContent='关掉摄像头';$('#recBtn').hidden=false;
     $('#preview').hidden=!skelOn;fitPreview();syncCamClasses();
   }
   function stopCam(){
+    cameraRequest++;
     getModel()?.endStretch?.('hands');
     if(stream){for(const t of stream.getTracks())t.stop();stream=null;}
-    video.srcObject=null;camOn=false;
+    video.srcObject=null;camOn=false;lastVT=-1;
+    say('');syncCamClasses();
+    $('#goBtn').disabled=$('#camBtn').disabled=false;
+    rec=null;recBtn.disabled=false;recBtn.textContent='录一段';
     for(const sd of ['R','L']){const h=HANDS[sd];h.on=false;h.st='idle';h.arm=0;h.armFist=false;releaseHand(h);}
     $('#preview').hidden=true;$('#camBtn').textContent='打开摄像头';$('#recBtn').hidden=true;
   }
   $('#goBtn').addEventListener('click',startCam);
-  $('#mouseBtn').addEventListener('click',()=>{$('#start').hidden=true;});
+  $('#mouseBtn').addEventListener('click',()=>{stopCam();$('#start').hidden=true;});
   // 手机上：没有空格键和鼠标，开场说明换成手机的说法；手机要立起来，两只手才能都空出来
   if(isCoarse){
     $('#mouseBtn').textContent='先用手指试试';
     $('#start').querySelector('p').textContent='把手机立起来，前置摄像头对着你。先握一下拳再张开，把它拿起来；之后它一直握在你手里：四根手指在后面托着，拇指在前面，慢慢握紧就是在捏。';
   }
-  $('#camBtn').addEventListener('click',()=>{if(camOn){stopCam();syncCamClasses();}else startCam();});
+  $('#camBtn').addEventListener('click',()=>{if(camOn)stopCam();else startCam();});
   $('#skelBtn').addEventListener('click',()=>{
     skelOn=!skelOn;const b=$('#skelBtn');b.textContent=skelOn?'骨架 开':'骨架 关';b.setAttribute('aria-pressed',String(skelOn));
     $('#preview').hidden=!skelOn||!camOn;fitPreview();
@@ -361,7 +378,7 @@ function createGestureInput({THREE, camera, fingers, getModel, getToy, soft, fee
     }
   }
   return {
-    get active(){return camOn;}, reset,
+    get active(){return camOn;}, reset, stopCam,
     resize(){fitOverlay();fitPreview();},
     update(dt){detectHands();if(camOn){updateHands(dt);updateStretch();}recordFrame();},
     draw:drawOverlay

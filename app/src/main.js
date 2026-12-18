@@ -1,6 +1,6 @@
 'use strict';
 
-function startSqueezeGame(THREE, RoomEnvironment, initialStudioWork) {
+function startSqueezeGame(THREE, RoomEnvironment, makeToy) {
   const $ = selector => document.querySelector(selector);
   const canvas = $('#gl'), toySelect = $('#toySel'), rollButton = $('#rollBtn');
   const toys = createToyCatalog();
@@ -8,9 +8,9 @@ function startSqueezeGame(THREE, RoomEnvironment, initialStudioWork) {
     toySelect.add(new Option(toy.label ?? toy.name, id));
   }
   const studioOption = new Option('我的 DIY 作品', 'studio');
-  studioOption.disabled = !initialStudioWork;
+  studioOption.disabled = true;
   toySelect.add(studioOption);
-  let studioWork = initialStudioWork ?? null;
+  let studioWork = null;
 
   let renderer;
   try{renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});}
@@ -73,11 +73,14 @@ function startSqueezeGame(THREE, RoomEnvironment, initialStudioWork) {
     if (toyId === 'osmanthus') model.dispose();
     if (toyId === 'apple' && id !== 'apple') appleStack.clear();
     if (id === 'studio' && studioWork) {
-      toys.studio = window.__niniStudioAdapter?.createToy(studioWork);
+      toys.studio = makeToy(studioWork);
     }
     toyId = Object.hasOwn(toys, id) ? id : 'tomato';
     const toy = toys[toyId];
-    try { localStorage.setItem('cuipi-toy', toyId); } catch {}
+    $('#saveGame').hidden = toyId !== 'studio';
+    if (toyId !== 'studio') {
+      try { localStorage.setItem('cuipi-toy', toyId); } catch {}
+    }
     const url = new URL(location.href);
     if (url.searchParams.has('toy') && url.searchParams.get('toy') !== toyId) {
       url.searchParams.set('toy', toyId);
@@ -116,12 +119,6 @@ function startSqueezeGame(THREE, RoomEnvironment, initialStudioWork) {
   }
 
   toySelect.addEventListener('change', () => { feedback.unlock(); selectToy(toySelect.value); });
-  window.loadNiniStudioToy = work => {
-    studioWork = work;
-    studioOption.disabled = false;
-    try { localStorage.setItem('nini-squish-work', JSON.stringify(work)); } catch {}
-    selectToy('studio');
-  };
   $('#resetBtn').addEventListener('click', () => { feedback.unlock(); reset(); });
   rollButton.addEventListener('click', () => { feedback.unlock(); soft.round(); feedback.squish(0.8); });
   $('#sliceControl').addEventListener('change', e => {
@@ -130,17 +127,34 @@ function startSqueezeGame(THREE, RoomEnvironment, initialStudioWork) {
     feedback.unlock();
     reset();
   });
-  addEventListener('resize', fit);
-
-  if (studioWork) selectToy('studio');
-  else {
-    let requestedToy = new URLSearchParams(location.search).get('toy');
-    try { requestedToy ??= localStorage.getItem('cuipi-toy'); } catch {}
-    selectToy(requestedToy);
+  let last, animation;
+  function resume(work) {
+    studioWork = work;
+    studioOption.disabled = !work;
+    delete toys.studio;
+    let id = new URLSearchParams(location.search).get('toy');
+    try { id ??= localStorage.getItem('cuipi-toy'); } catch {}
+    selectToy(work ? 'studio' : id);
+    addEventListener('resize', fit);
+    last = performance.now();
+    animation = requestAnimationFrame(frame);
+    window.__niniGameReady = true;
   }
-  let last = performance.now();
+  function pause() {
+    if (!animation) return;
+    cancelAnimationFrame(animation);
+    animation = null;
+    removeEventListener('resize', fit);
+    pointer.clear();
+    gestures.stopCam();
+    $('#start').hidden = true;
+    if (toyId === 'osmanthus') model.dispose();
+    if (toyId === 'apple') appleStack.clear();
+    toyId = null;
+    window.__niniGameReady = false;
+  }
   function frame(now) {
-    requestAnimationFrame(frame);
+    animation = requestAnimationFrame(frame);
     const dt = Math.min((now-last)/1000, model === soft ? 1/30 : 0.10);
     last = now;
     if (dt <= 0) return;
@@ -151,7 +165,5 @@ function startSqueezeGame(THREE, RoomEnvironment, initialStudioWork) {
     if (redraw) renderer.render(model.scene, camera);
     gestures.draw();
   }
-  window.__niniGameReady = true;
-  window.__cuipiReady = true;
-  requestAnimationFrame(frame);
+  return {resume, pause};
 }

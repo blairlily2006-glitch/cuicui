@@ -2,7 +2,7 @@
 
 [中文](README.md)
 
-Squeeze crispy-shelled squishy toys in your browser: pop a cherry tomato, crack a pistachio chocolate bar, or slowly flatten the rice balls in a bag of osmanthus wine. Play with a mouse, a touch screen, or your own hands through the webcam.
+[Open Nini Studio](https://blairlily2006-glitch.github.io/cuicui/) to make and squeeze a toy in your browser. Choose from 12 designs across desserts, fruit and animals, each with two variants. Color the parts, add decorations and brush on a wax shell.
 
 <p>
   <img src="assets/thumbnails/tomato.png" width="80" alt="Cherry tomato">
@@ -13,19 +13,19 @@ Squeeze crispy-shelled squishy toys in your browser: pop a cherry tomato, crack 
   <img src="assets/thumbnails/osmanthus.png" width="80" alt="Osmanthus wine">
 </p>
 
-The game UI is in Chinese.
+The interface is in Chinese. Choose 「经典捏捏」 on the home screen to play the original six toys.
 
 ## Quick start
 
 On the GitHub repository page, choose **Code → Download ZIP** and extract the whole archive. Don't run anything from inside the ZIP.
 
-Start a local server as described below. Opening `app/index.html` directly also works, but then the 3D engine and hand model are loaded from the internet and some browsers block the webcam.
+Start a local server as described below. Browsers may block JavaScript modules when you open `app/index.html` directly.
 
 ### Windows
 
 Double-click **`start.bat`** in the project root. The game opens in your browser.
 
-- Choose 「先用鼠标试试」 (try with the mouse) and press and hold a toy.
+- Choose 「开始制作」 to make a toy or 「经典捏捏」 to play a classic.
 - Double-clicking `start.bat` again reopens the running game instead of starting a second server.
 - If port 8765 is taken, the launcher tries the next ports and prints the new address.
 - Close the launcher window to stop the server.
@@ -42,7 +42,10 @@ Then open <http://127.0.0.1:8765/>.
 
 ## How to play
 
-- **Switch toys** with the menu in the top-right corner.
+- **Customize** individual parts, drag decorations onto the model, resize and rotate them, or undo and redo changes.
+- **Brush on wax** and rotate the toy to reach its sides and back. Cover 80% of the body to cure the shell. Extra strokes can add thickness or change color. Each area counts once.
+- **Save** a named toy before or during play. Open 「我的作品」 to view, edit, recoat, squeeze, export a PNG or delete a toy. Drafts and saved toys stay in this browser for this site. Local and hosted copies have separate storage. Clearing site data removes your work.
+- **Switch toys** with the menu in the top-right corner during play.
 - **Mouse / touch**: press and hold a toy to squeeze it. On touch devices, tap 「先用手指试试」 first.
 - **Red apple slices**: choose 1 to 5 slices at the bottom. Hold the left and right sides with two fingers and pull them apart slowly; with a stack, grab the edge of the bottom slice to stretch the whole stack. On a computer, hold **Shift** and drag one side with the mouse. Each slice keeps its stretched length and dents after release; 「重新叠放」 resets the stack.
 - **Webcam gestures**: click 「打开摄像头」 and allow camera access. Make a fist and open it to pick up the toy, aim your thumb where you want to squeeze, then close your hand slowly. For the apple, pick it up with both hands the same way and pull outwards.

@@ -7,7 +7,12 @@ function createWaxShell(THREE, scene, shellMat, surface, toy, T) {
   const N=mesh.v.length, F=TRI.length/3, E=EI.length/2, NPIECE=100, GAP=0.011;
   const pieces=[], joints=[], jmap=new Map(), faceP=new Int16Array(F);
   const waxMask=toy.studio?.waxMask;
-  const masked=Array.isArray(waxMask)&&waxMask.length===F;
+  const layer=toy.studio?.layer;
+  const thickness=layer?Float32Array.from(VF,faces=>{
+    let sum=0,n=0;
+    for(const f of faces)if(layer.depth[f]){sum+=layer.depth[f];n++;}
+    return n?sum/n:0;
+  }):null;
   faceP.fill(-1);
   const SM=new Float32Array(3*N), VP=Array.from({length:N},()=>[]);
   let candySkin=null;
@@ -32,7 +37,7 @@ function createWaxShell(THREE, scene, shellMat, surface, toy, T) {
     const activeFaces=[];
     const activeVertices=new Set();
     for(let f=0;f<F;f++){
-      if(masked&&!waxMask[f])continue;
+      if(waxMask&&!waxMask[f])continue;
       activeFaces.push(f);
       activeVertices.add(TRI[3*f]);
       activeVertices.add(TRI[3*f+1]);
@@ -119,6 +124,7 @@ function createWaxShell(THREE, scene, shellMat, surface, toy, T) {
       const k=key2(pa,pb);let ji=jmap.get(k);
       if(ji===undefined){ji=joints.length;jmap.set(k,ji);
         joints.push({a:Math.min(pa,pb),b:Math.max(pa,pb),w:0,anchor:a,str:rand(0.75,1.25),dmg:0,cracked:false,qr:[0,0,0,1],sep0:0});
+        if(layer)joints[ji].str*=.55+25*thickness[a];
         pieces[pa].joints.push(ji);pieces[pb].joints.push(ji);}
       joints[ji].w++;pieces[pa].bW++;pieces[pb].bW++;
     }
@@ -150,14 +156,20 @@ function createWaxShell(THREE, scene, shellMat, surface, toy, T) {
       let gx=0,gy=0,gz=0;
       if(ins){let dx=-qx,dy=-qy,dz=-qz;const dn=dx*nx+dy*ny+dz*nz;dx-=nx*dn;dy-=ny*dn;dz-=nz*dn;
         const l=Math.hypot(dx,dy,dz)||1;gx=dx/l*GAP;gy=dy/l*GAP;gz=dz/l*GAP;}
-      r={ox:qx+nx*T+gx,oy:qy+ny*T+gy,oz:qz+nz*T+gz,ix:qx+nx*0.004+gx,iy:qy+ny*0.004+gy,iz:qz+nz*0.004+gz,
+      const depth=thickness?.[i]??T;
+      r={ox:qx+nx*depth+gx,oy:qy+ny*depth+gy,oz:qz+nz*depth+gz,ix:qx+nx*0.004+gx,iy:qy+ny*0.004+gy,iz:qz+nz*0.004+gz,
         nx,ny,nz,w:ins?0.5:(ex?0.32:0),u:u[i],v:v[i],rx:texRest[i3],ry:texRest[i3+1],rz:texRest[i3+2],i};
       cc.set(i,r);return r;
     }
-    let cr=null;
+    let cr=null,offset=0;
+    const colors=[],rgba=layer?.rgba;
     // 最后一个参数：1 = 壳的外表面，0 = 贴着黏土的内表面（压碎后按这个跟着黏土走）
-    const put=(x,y,z,nx,ny,nz,u,v,w,o)=>{pos.push(x,y,z);nor.push(nx,ny,nz);uvs.push(u,v);wh.push(w);rst.push(cr.rx,cr.ry,cr.rz);vi.push(cr.i);vo.push(o);};
+    const put=(x,y,z,nx,ny,nz,u,v,w,o)=>{
+      pos.push(x,y,z);nor.push(nx,ny,nz);uvs.push(u,v);wh.push(w);rst.push(cr.rx,cr.ry,cr.rz);vi.push(cr.i);vo.push(o);
+      if(rgba)colors.push(rgba[offset],rgba[offset+1],rgba[offset+2],rgba[offset+3]);
+    };
     for(const f of P.faces){
+      offset=4*f;
       const ia=TRI[3*f],ib=TRI[3*f+1],ic=TRI[3*f+2];
       const A=corner(ia),B=corner(ib),C=corner(ic);
       let ua=A.u,ub=B.u,uc=C.u;
@@ -171,7 +183,7 @@ function createWaxShell(THREE, scene, shellMat, surface, toy, T) {
         if(!boundary&&neighbor===pid)continue;
         // 完整的模压巧克力表面是连续的，只有真正裂开的边才露出断面。
         const joint=!boundary&&joints[jmap.get(key2(pid,neighbor))];
-        if(!boundary&&(toy.mold||toy.twistWrap)&&!P.crushed&&!pieces[neighbor].crushed&&!joint?.cracked)continue;
+        if(!boundary&&(toy.mold||toy.twistWrap||layer)&&!P.crushed&&!pieces[neighbor].crushed&&!joint?.cracked)continue;
         const ex=Cb.ox-Ca.ox,ey=Cb.oy-Ca.oy,ez=Cb.oz-Ca.oz,mx=Ca.nx+Cb.nx,my=Ca.ny+Cb.ny,mz=Ca.nz+Cb.nz;
         let wx=ey*mz-ez*my,wy=ez*mx-ex*mz,wz=ex*my-ey*mx;const l=Math.hypot(wx,wy,wz)||1;wx/=l;wy/=l;wz/=l;
         cr=Ca;put(Ca.ox,Ca.oy,Ca.oz,wx,wy,wz,u1,Ca.v,0.8,1);put(Ca.ix,Ca.iy,Ca.iz,wx,wy,wz,u1,Ca.v,0.8,0);cr=Cb;put(Cb.ix,Cb.iy,Cb.iz,wx,wy,wz,u2,Cb.v,0.8,0);
@@ -180,6 +192,7 @@ function createWaxShell(THREE, scene, shellMat, surface, toy, T) {
     }
     const g=new THREE.BufferGeometry();
     g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+    if(layer)g.setAttribute('color',new THREE.Float32BufferAttribute(colors,4));
     g.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));
     g.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
     g.setAttribute('whiten',new THREE.Float32BufferAttribute(wh,1));

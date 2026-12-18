@@ -26,7 +26,7 @@ export function clear(){
   cancelAnimationFrame(frame);
   canvas.remove();
   for(const child of [...stage.children])dispose(child);
-  for(const key of ['onpointerdown','onpointermove','onpointerup','onpointercancel','onpointerleave'])canvas[key]=null;
+  for(const key of ['onpointerdown','onpointermove','onpointerup','onpointercancel','onpointerleave','onlostpointercapture','ontouchstart'])canvas[key]=null;
 }
 function resize(w,h,width,height,dpr){
   const x=Math.max(width,height*w/h)/2,y=x*h/w;

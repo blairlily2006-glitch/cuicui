@@ -104,7 +104,7 @@ mix(mix(hash3(i+vec3(0,0,1)),hash3(i+vec3(1,0,1)),f.x),mix(hash3(i+vec3(0,1,1)),
       #endif`);
   };
   // 芯是黏土：哑光、软、带一点粉感，颜色深浅跟着黏土本身走（按静止时的位置算），捏变形了花纹也跟着变形
-  const coreMat=new THREE.MeshPhysicalMaterial({color:'#EC6A86',roughness:0.66,clearcoat:0.06,clearcoatRoughness:0.6,
+  const coreMat=new THREE.MeshPhysicalMaterial({color:'#EC6A86',vertexColors:true,roughness:0.66,clearcoat:0.06,clearcoatRoughness:0.6,
     sheen:0.55,sheenColor:new THREE.Color('#FFC4D2'),sheenRoughness:0.55,envMapIntensity:0.7});
   // 爆汁后被汁泡过的地方（juice 0~1）：染上汁的颜色，变得湿亮
   const coreU={uJuiceCol:{value:new THREE.Color('#C8141F')},uPowder:{value:0.25},uPistachio:{value:0}};
@@ -204,6 +204,19 @@ float wrinkle(vec2 q){
     shellU.uEdge.value.set(...shell.edge);
     shellU.uEdgeAmt.value = shell.edgeAmt;
     shellU.uSpeck.value = shell.speck;
+    const studio = toy.studio;
+    if (studio) {
+      shellMat.color.set(studio.waxColor || '#ffffff');
+      shellMat.opacity = clamp(studio.waxOpacity ?? 0.62, 0.08, 0.96);
+      shellMat.transparent = shellMat.opacity < 0.999;
+      shellMat.depthWrite = !shellMat.transparent;
+    } else {
+      shellMat.color.set('#ffffff');
+      shellMat.opacity = 1;
+      shellMat.transparent = false;
+      shellMat.depthWrite = true;
+    }
+    shellMat.needsUpdate = true;
     coreMat.color.set(toy.core);
     coreMat.sheenColor.set(toy.coreSheen);
     coreU.uPowder.value = toy.coreSpeck ?? 0.25;

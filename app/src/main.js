@@ -1,12 +1,16 @@
 'use strict';
 
-function startSqueezeGame(THREE, RoomEnvironment) {
+function startSqueezeGame(THREE, RoomEnvironment, initialStudioWork) {
   const $ = selector => document.querySelector(selector);
   const canvas = $('#gl'), toySelect = $('#toySel'), rollButton = $('#rollBtn');
   const toys = createToyCatalog();
   for (const [id, toy] of Object.entries(toys)) {
     toySelect.add(new Option(toy.label ?? toy.name, id));
   }
+  const studioOption = new Option('我的 DIY 作品', 'studio');
+  studioOption.disabled = !initialStudioWork;
+  toySelect.add(studioOption);
+  let studioWork = initialStudioWork ?? null;
 
   let renderer;
   try{renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});}
@@ -68,6 +72,9 @@ function startSqueezeGame(THREE, RoomEnvironment) {
   function selectToy(id) {
     if (toyId === 'osmanthus') model.dispose();
     if (toyId === 'apple' && id !== 'apple') appleStack.clear();
+    if (id === 'studio' && studioWork) {
+      toys.studio = window.__niniStudioAdapter?.createToy(studioWork);
+    }
     toyId = Object.hasOwn(toys, id) ? id : 'tomato';
     const toy = toys[toyId];
     try { localStorage.setItem('cuipi-toy', toyId); } catch {}
@@ -109,6 +116,12 @@ function startSqueezeGame(THREE, RoomEnvironment) {
   }
 
   toySelect.addEventListener('change', () => { feedback.unlock(); selectToy(toySelect.value); });
+  window.loadNiniStudioToy = work => {
+    studioWork = work;
+    studioOption.disabled = false;
+    try { localStorage.setItem('nini-squish-work', JSON.stringify(work)); } catch {}
+    selectToy('studio');
+  };
   $('#resetBtn').addEventListener('click', () => { feedback.unlock(); reset(); });
   rollButton.addEventListener('click', () => { feedback.unlock(); soft.round(); feedback.squish(0.8); });
   $('#sliceControl').addEventListener('change', e => {
@@ -119,9 +132,12 @@ function startSqueezeGame(THREE, RoomEnvironment) {
   });
   addEventListener('resize', fit);
 
-  let requestedToy = new URLSearchParams(location.search).get('toy');
-  try { requestedToy ??= localStorage.getItem('cuipi-toy'); } catch {}
-  selectToy(requestedToy);
+  if (studioWork) selectToy('studio');
+  else {
+    let requestedToy = new URLSearchParams(location.search).get('toy');
+    try { requestedToy ??= localStorage.getItem('cuipi-toy'); } catch {}
+    selectToy(requestedToy);
+  }
   let last = performance.now();
   function frame(now) {
     requestAnimationFrame(frame);
@@ -135,6 +151,7 @@ function startSqueezeGame(THREE, RoomEnvironment) {
     if (redraw) renderer.render(model.scene, camera);
     gestures.draw();
   }
+  window.__niniGameReady = true;
   window.__cuipiReady = true;
   requestAnimationFrame(frame);
 }

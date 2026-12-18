@@ -28,6 +28,7 @@ function createSoftBody({THREE, renderer, scene, sun, fingers, events: ev, feedb
     coreGeo.setAttribute('normal',new THREE.BufferAttribute(new Float32Array(3*vertexCount),3).setUsage(THREE.DynamicDrawUsage));
     coreGeo.setAttribute('rest',new THREE.BufferAttribute(surface.original,3));
     coreGeo.setAttribute('juice',new THREE.BufferAttribute(juiceStain,1).setUsage(THREE.DynamicDrawUsage));
+    coreGeo.setAttribute('color',new THREE.BufferAttribute(new Float32Array(3*vertexCount).fill(1),3));
   }
   const coreGeo=new THREE.BufferGeometry();
   let points,previous,velocity,volumeGradient,memory,juiceStain;   // 随表面网格分配，juiceStain 是每个点被汁泡过的程度
@@ -38,6 +39,29 @@ function createSoftBody({THREE, renderer, scene, sun, fingers, events: ev, feedb
   const MA=new Float64Array(9),RM=new Float64Array(9);
   const ELL={x:0,y:0.6,z:0,ax:1,ay:0.5,az:1};
   let pieces=[],joints=[],shellPoints,candySkin;
+  let studioDetails=null;
+  const studioNormal=new THREE.Vector3(),studioA=new THREE.Vector3(),studioB=new THREE.Vector3(),studioC=new THREE.Vector3();
+  const studioZ=new THREE.Vector3(0,0,1);
+  function updateStudioDetails(){
+    if(!studioDetails)return;
+    const index=coreGeo.index.array;
+    for(const obj of studioDetails.children){
+      const pin=obj.userData.pin,face=pin?.face,weights=pin?.weights;
+      if(!Number.isInteger(face)||face<0||face*3+2>=index.length||!weights||weights.length<3)continue;
+      const ia=index[face*3],ib=index[face*3+1],ic=index[face*3+2];
+      studioA.fromArray(points,ia*3);studioB.fromArray(points,ib*3);studioC.fromArray(points,ic*3);
+      obj.position.set(0,0,0)
+        .addScaledVector(studioA,weights[0])
+        .addScaledVector(studioB,weights[1])
+        .addScaledVector(studioC,weights[2]);
+      studioNormal.subVectors(studioB,studioA).cross(studioC.clone().sub(studioA)).normalize();
+      if(studioNormal.x*studioA.x+studioNormal.y*studioA.y+studioNormal.z*studioA.z<0)studioNormal.negate();
+      obj.position.addScaledVector(studioNormal,(toy.studio ? T+0.006 : 0.018)+(pin.lift||0));
+      obj.quaternion.setFromUnitVectors(studioZ,studioNormal);
+      obj.rotateZ((pin.rotation||0)*Math.PI/180);
+      obj.scale.setScalar(pin.size||1);
+    }
+  }
   function integrity(p){
     let sw=0,si=0;
     for(const P of pieces){
@@ -830,6 +854,7 @@ function createSoftBody({THREE, renderer, scene, sun, fingers, events: ev, feedb
   let uiTick=0;
   function syncScene(){
     coreGeo.attributes.position.needsUpdate=true;coreGeo.computeVertexNormals();
+    updateStudioDetails();
     if(candySkin&&!frozen)candySkin.sample(points,coreGeo.attributes.normal.array);
     let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9,z0=1e9,z1=-1e9;
     for(let i=0;i<3*vertexCount;i+=3){const x=points[i],y=points[i+1],z=points[i+2];if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;if(z<z0)z0=z;if(z>z1)z1=z;}
@@ -974,15 +999,27 @@ function createSoftBody({THREE, renderer, scene, sun, fingers, events: ev, feedb
   }
 
   function keyboardPoint(point) {
-    return toy.bag ? point.set(0,0,tableZ+restHeight) : point.set(0,toy.mold.pitch/2,0.25);
+    if(toy.bag)return point.set(0,0,tableZ+restHeight);
+    if(toy.mold?.pitch)return point.set(0,toy.mold.pitch/2,0.25);
+    return point.set(0,0,surfaceZ(0,0)+0.25);
   }
 
   function select(nextToy) {
+    if(toy?.studio?.decorationGroup){
+      window.__niniStudioAdapter?.disposeToy?.(toy);
+      studioDetails=null;
+    }
     toy=nextToy;
     restingFrame=null;
     setSurfaceMesh(toy.mold||sphereMesh);
     restVolume=surface.reshape(toy);
     coreGeo.attributes.rest.needsUpdate=true;
+    const studioColors=toy.studio?.bodyColors;
+    if(studioColors?.length===vertexCount*3)coreGeo.attributes.color.array.set(studioColors);
+    else coreGeo.attributes.color.array.fill(1);
+    coreGeo.attributes.color.needsUpdate=true;
+    studioDetails=toy.studio?.decorationGroup||null;
+    if(studioDetails)scene.add(studioDetails);
     materials.configure(toy);
     T=toy.shell.thickness ?? SHELL_T;
     if(toy.pistachio&&!pistachioTopping){

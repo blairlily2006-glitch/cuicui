@@ -6,6 +6,9 @@ function createWaxShell(THREE, scene, shellMat, surface, toy, T) {
   const {mesh,original:P0,rest:Q0,normals:NR,u:UVu,v:UVv,faces:TRI,edges:EI,vertexFaces:VF,otherFace}=surface;
   const N=mesh.v.length, F=TRI.length/3, E=EI.length/2, NPIECE=100, GAP=0.011;
   const pieces=[], joints=[], jmap=new Map(), faceP=new Int16Array(F);
+  const waxMask=toy.studio?.waxMask;
+  const masked=Array.isArray(waxMask)&&waxMask.length===F;
+  faceP.fill(-1);
   const SM=new Float32Array(3*N), VP=Array.from({length:N},()=>[]);
   let candySkin=null;
   const key2=(a,b)=>a<b?a*1024+b:b*1024+a;
@@ -26,19 +29,33 @@ function createWaxShell(THREE, scene, shellMat, surface, toy, T) {
     }
   }
   function buildPieces(){
+    const activeFaces=[];
+    const activeVertices=new Set();
+    for(let f=0;f<F;f++){
+      if(masked&&!waxMask[f])continue;
+      activeFaces.push(f);
+      activeVertices.add(TRI[3*f]);
+      activeVertices.add(TRI[3*f+1]);
+      activeVertices.add(TRI[3*f+2]);
+    }
+    if(!activeFaces.length){
+      visibleArea=0;
+      return;
+    }
+    const candidates=[...activeVertices];
     const seeds=[],sw=[];
-    seeds.push(Math.floor(Math.random()*N));
-    while(seeds.length<NPIECE){
+    seeds.push(candidates[Math.floor(Math.random()*candidates.length)]);
+    while(seeds.length<Math.min(NPIECE,candidates.length)){
       let best=0,bd=-1;
       for(let t=0;t<18;t++){
-        const c=Math.floor(Math.random()*N);let md=1e9;
+        const c=candidates[Math.floor(Math.random()*candidates.length)];let md=1e9;
         for(const s of seeds){const d=(P0[3*c]-P0[3*s])**2+(P0[3*c+1]-P0[3*s+1])**2+(P0[3*c+2]-P0[3*s+2])**2;if(d<md)md=d;}
         if(md>bd){bd=md;best=c;}
       }
       seeds.push(best);
     }
     for(let k=0;k<seeds.length;k++)sw.push(rand(0.82,1.2)**2);
-    for(let f=0;f<F;f++){
+    for(const f of activeFaces){
       const a=TRI[3*f]*3,b=TRI[3*f+1]*3,c=TRI[3*f+2]*3;
       const x=(P0[a]+P0[b]+P0[c])/3,y=(P0[a+1]+P0[b+1]+P0[c+1])/3,z=(P0[a+2]+P0[b+2]+P0[c+2])/3;
       let best=0,bd=1e9;
@@ -51,17 +68,21 @@ function createWaxShell(THREE, scene, shellMat, surface, toy, T) {
       faceP[f]=best;
     }
     // 去掉空片，重新编号
-    const cnt=new Int32Array(seeds.length*(toy.mold?6:1));for(let f=0;f<F;f++)cnt[faceP[f]]++;
+    const cnt=new Int32Array(seeds.length*(toy.mold?6:1));
+    for(const f of activeFaces)cnt[faceP[f]]++;
     const remap=new Int32Array(cnt.length).fill(-1);let m=0;
     for(let k=0;k<cnt.length;k++)if(cnt[k]>0)remap[k]=m++;
-    for(let f=0;f<F;f++)faceP[f]=remap[faceP[f]];
+    for(const f of activeFaces)faceP[f]=remap[faceP[f]];
     for(let k=0;k<m;k++)pieces.push({idx:k,faces:[],crushed:false,cf:0,bW:0,
       q:[0,0,0,1],c:[0,0,0],joints:[],dirty:true,mesh:null});
-    for(let f=0;f<F;f++)pieces[faceP[f]].faces.push(f);
-    for(let i=0;i<N;i++){for(const f of VF[i]){const p=faceP[f];if(!VP[i].includes(p))VP[i].push(p);}}
+    for(const f of activeFaces)pieces[faceP[f]].faces.push(f);
+    for(let i=0;i<N;i++){for(const f of VF[i]){const p=faceP[f];if(p>=0&&!VP[i].includes(p))VP[i].push(p);}}
     // 裂缝线顺一顺：沿着片与片的交界做几遍平滑，去掉网格的锯齿（只影响壳的外形，不影响物理）
     const bn=Array.from({length:N},()=>[]);
-    for(let e=0;e<E;e++){const a=EI[2*e],b=EI[2*e+1],fs=surface.edgeFaces(a,b);if(faceP[fs[0]]!==faceP[fs[1]]){bn[a].push(b);bn[b].push(a);}}
+    for(let e=0;e<E;e++){
+      const a=EI[2*e],b=EI[2*e+1],fs=surface.edgeFaces(a,b);
+      if(faceP[fs[0]]>=0&&faceP[fs[1]]>=0&&faceP[fs[0]]!==faceP[fs[1]]){bn[a].push(b);bn[b].push(a);}
+    }
     SM.set(Q0);
     if(!toy.mold){
       const chains=[];
@@ -93,7 +114,8 @@ function createWaxShell(THREE, scene, shellMat, surface, toy, T) {
     visibleArea=totalA;
     for(let e=0;e<E;e++){
       const a=EI[2*e],b=EI[2*e+1],fs=surface.edgeFaces(a,b);
-      const pa=faceP[fs[0]],pb=faceP[fs[1]];if(pa===pb)continue;
+      const pa=faceP[fs[0]],pb=faceP[fs[1]];
+      if(pa<0||pb<0||pa===pb)continue;
       const k=key2(pa,pb);let ji=jmap.get(k);
       if(ji===undefined){ji=joints.length;jmap.set(k,ji);
         joints.push({a:Math.min(pa,pb),b:Math.max(pa,pb),w:0,anchor:a,str:rand(0.75,1.25),dmg:0,cracked:false,qr:[0,0,0,1],sep0:0});
@@ -145,9 +167,11 @@ function createWaxShell(THREE, scene, shellMat, surface, toy, T) {
       cr=C;put(C.ox,C.oy,C.oz,C.nx,C.ny,C.nz,uc,C.v,C.w,1);
       const es=[[ia,ib,A,B,ua,ub],[ib,ic,B,C,ub,uc],[ic,ia,C,A,uc,ua]];
       for(const [a,b,Ca,Cb,u1,u2] of es){
-        const of=otherFace(f,a,b),neighbor=faceP[of];if(neighbor===pid)continue;
+        const of=otherFace(f,a,b),neighbor=of<0?-1:faceP[of],boundary=neighbor<0;
+        if(!boundary&&neighbor===pid)continue;
         // 完整的模压巧克力表面是连续的，只有真正裂开的边才露出断面。
-        if((toy.mold||toy.twistWrap)&&!P.crushed&&!pieces[neighbor].crushed&&!joints[jmap.get(key2(pid,neighbor))].cracked)continue;
+        const joint=!boundary&&joints[jmap.get(key2(pid,neighbor))];
+        if(!boundary&&(toy.mold||toy.twistWrap)&&!P.crushed&&!pieces[neighbor].crushed&&!joint?.cracked)continue;
         const ex=Cb.ox-Ca.ox,ey=Cb.oy-Ca.oy,ez=Cb.oz-Ca.oz,mx=Ca.nx+Cb.nx,my=Ca.ny+Cb.ny,mz=Ca.nz+Cb.nz;
         let wx=ey*mz-ez*my,wy=ez*mx-ex*mz,wz=ex*my-ey*mx;const l=Math.hypot(wx,wy,wz)||1;wx/=l;wy/=l;wz/=l;
         cr=Ca;put(Ca.ox,Ca.oy,Ca.oz,wx,wy,wz,u1,Ca.v,0.8,1);put(Ca.ix,Ca.iy,Ca.iz,wx,wy,wz,u1,Ca.v,0.8,0);cr=Cb;put(Cb.ix,Cb.iy,Cb.iz,wx,wy,wz,u2,Cb.v,0.8,0);

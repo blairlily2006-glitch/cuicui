@@ -15,6 +15,9 @@ button{font:inherit;color:inherit}button:focus-visible,a:focus-visible,input:foc
 .headline p{font:600 19px/1.4 Fredoka,sans-serif;color:#cb7785;margin:11px 0 0}
 #showcase{position:relative;width:min(1100px,100%);height:clamp(275px,51svh,485px);margin:auto}
 #showcase canvas{position:absolute;width:100%;height:100%;inset:0;display:block}
+#showcase img{display:block;width:100%;height:100%;object-fit:contain}
+#showcase:has(canvas) img{visibility:hidden}
+.loading{min-height:55svh;display:grid;place-content:center;justify-items:center;gap:20px;color:var(--green)}
 .launch{display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:center;margin-bottom:50px}
 .cta,.plain{min-height:48px;border:0;border-radius:40px;padding:0 25px;cursor:pointer;display:inline-flex;gap:9px;align-items:center;justify-content:center;transition:transform .2s,box-shadow .2s}
 .cta{background:var(--green);color:white;box-shadow:0 7px 0 #173b2a,0 12px 26px #244d3830;font-weight:700}
@@ -34,16 +37,17 @@ button{font:inherit;color:inherit}button:focus-visible,a:focus-visible,input:foc
 .shelves>button:hover{transform:translateX(5px);box-shadow:0 12px 28px #68443117}
 .shelves strong{font:600 23px var(--display);color:var(--green)}
 .shelves span{display:flex;gap:clamp(6px,3vw,32px);align-items:center;justify-content:center}
-.shelves img{height:96px;width:min(96px,20%);object-fit:contain;transition:transform .22s}
-.shelves img:hover{transform:translateY(-5px) rotate(-4deg)}
+.thumbnail{display:block;aspect-ratio:1;background-size:400% 300%;transition:transform .22s}
+.shelves .thumbnail{width:min(96px,20%)}
+.shelves .thumbnail:hover{transform:translateY(-5px) rotate(-4deg)}
 .shelves .icon{color:#bfaaa0}
 .row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
 .row button:not(.cta,.plain),.lineup button,.variants button{border:1px solid #e5d9ce;background:#fffdf9;border-radius:30px;min-height:40px;padding:0 15px;cursor:pointer}
 .row button[aria-pressed=true],.lineup button[aria-pressed=true],.variants button[aria-pressed=true]{border-color:var(--green);box-shadow:inset 0 0 0 1px var(--green);color:var(--green)}
 .lineup{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px;margin:28px 0}
 .lineup button{display:flex;flex-direction:column;align-items:center;gap:10px;padding:13px;border-radius:22px;font-weight:600;min-width:0}
-.lineup img{width:100%;aspect-ratio:1;object-fit:contain;transition:transform .22s}
-.lineup button:hover img{transform:translateY(-4px) scale(1.04)}
+.lineup .thumbnail,.reopen .thumbnail{width:100%}
+.lineup button:hover .thumbnail{transform:translateY(-4px) scale(1.04)}
 .variants{min-height:43px}
 .bench{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(270px,.8fr);gap:34px;align-items:center}
 .model{position:relative;min-width:0}
@@ -58,6 +62,11 @@ button{font:inherit;color:inherit}button:focus-visible,a:focus-visible,input:foc
 .swatches button[aria-pressed=true],.waxswatches button[aria-pressed=true]{outline:2px solid var(--green);outline-offset:2px}
 .custom{display:flex;align-items:center;gap:10px;color:#70625b}.custom input{width:42px;height:42px;border:0;padding:0;background:transparent}
 .custom output{font:12px monospace;color:#87776c}
+.filling{display:flex;align-items:center;gap:20px;min-height:42px;color:#70625b}
+.filling label{display:flex;align-items:center;gap:9px;cursor:pointer}
+#filled{width:20px;height:20px;accent-color:var(--green);margin:0}
+#fillingColor{width:42px;height:42px;padding:0;border:0;background:transparent;cursor:pointer}
+#fillingColor:disabled{visibility:hidden}
 .charms{display:grid;grid-template-columns:repeat(5,minmax(42px,1fr));gap:8px}
 .charms button{aspect-ratio:1;border:1px solid #ebdcd8;border-radius:15px;background:#fffdf9;color:#cb7785;font-size:21px;cursor:pointer}
 .charms button:hover{background:var(--pink);transform:translateY(-2px)}
@@ -104,7 +113,7 @@ button{font:inherit;color:inherit}button:focus-visible,a:focus-visible,input:foc
  .shelves>button{grid-template-columns:57px minmax(0,1fr) 16px;gap:7px;min-height:91px;padding:8px 13px;border-radius:48px 17px 17px 48px}
  .shelves strong{font-size:18px}
  .shelves span{gap:3%}
- .shelves img{width:min(22%,68px);height:68px}
+ .shelves .thumbnail{width:min(22%,68px)}
  .lineup{grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin:20px 0}
  .lineup button{padding:9px;border-radius:17px;gap:5px}
  .bench{grid-template-columns:minmax(0,1fr);gap:8px}

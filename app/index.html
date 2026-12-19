@@ -7,6 +7,8 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="studio.css">
+<link rel="modulepreload" href="src/studio/catalog.js">
+<link rel="modulepreload" href="src/studio/studio.js">
 </head>
 <body>
 <main id="studio">
@@ -14,7 +16,13 @@
     <a href="#/" class="wordmark"><img src="src/studio/mark.svg" alt="">捏捏研究所</a>
     <a href="#/collection" class="collection"><i class="icon" style="--i:url(vendor/lucide/icons/folder-heart.svg)"></i>我的 DIY 作品</a>
   </header>
-  <div id="page"></div>
+  <div id="page">
+    <section class="hero">
+      <div class="headline"><h1>Nini Studio</h1><p>Make it. Wax it. Squish it.</p></div>
+      <div id="showcase"><img src="src/studio/cover.webp" fetchpriority="high" alt="吐司、草莓和青蛙捏捏"></div>
+      <div class="launch"><button id="begin" class="cta" disabled>开始制作 <i class="icon" style="--i:url(vendor/lucide/icons/arrow-right.svg)"></i></button></div>
+    </section>
+  </div>
 </main>
 <div id="notice" role="status"></div>
 <div class="app" id="app" hidden>
@@ -65,9 +73,8 @@ rendererMap.textContent = JSON.stringify({imports: {
 }});
 document.head.appendChild(rendererMap);
 </script>
-<script>
-setTimeout(function(){if(!window.__cuipiReady)document.getElementById('notice').textContent='无法加载 3D 工作台，请检查浏览器图形加速并刷新页面。';},12000);
-</script>
+<script src="src/physics/clay-surface.js" defer></script>
+<template id="gameScripts">
 <script src="src/framing.js"></script>
 <script src="src/feedback.js"></script>
 
@@ -78,16 +85,18 @@ setTimeout(function(){if(!window.__cuipiReady)document.getElementById('notice').
 
 <script src="src/physics/clay-pressure.js"></script>
 <script src="src/physics/clay-solver.js"></script>
-<script src="src/physics/clay-surface.js"></script>
 <script src="src/physics/soft-materials.js"></script>
 <script src="src/physics/wax-shell.js"></script>
 <script src="src/physics/soft-body.js"></script>
 
 <script src="src/main.js"></script>
+</template>
 
 <script type="module">
-import {startStudio} from './src/studio/studio.js';
-startStudio();
+import('./src/studio/studio.js').then(({startStudio})=>startStudio()).catch(error=>{
+  console.error(error);
+  document.getElementById('notice').textContent='工作台加载失败，请检查网络并刷新页面。';
+});
 </script>
 </body>
 </html>

@@ -24,7 +24,8 @@ module.exports = async function createSoftGame() {
     'apple/model','apple/pull','apple/stack','seal','catalog']) {
     scripts.push(read(`src/toys/${file}.js`));
   }
-  const models = read('src/studio/models.js').replace("import * as T from 'three';","").replaceAll('export ','');
+  const models = [read('src/studio/catalog.js'),read('src/studio/models.js')].join('\n')
+    .replace(/^(import |export \{).*$/gm,'').replaceAll('export ','');
   const {createSoftBody, createToyCatalog, createPressContact, AppleStack, studio} = Function('document','matchMedia',
     scripts.join('\n') + `\nfunction studio(T){${models}
       return {ids,squishy,makeToy,geometryFor,waxLayer,front};}

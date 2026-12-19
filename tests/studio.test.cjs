@@ -31,7 +31,7 @@ test('an uncoated studio toy yields without any shell feedback', async () => {
   assert.equal(events.cracks+events.crush,0);
 });
 
-test('both variants of every studio shape can crack, rebound and reset', async () => {
+test('both variants of every studio shape keep the press and flattened charm until reset', async () => {
   const {studio,model,THREE,scene,fingers,events,createPressContact} = await createSoftGame();
   assert.equal(studio.ids.length,12);
   for(const id of studio.ids)for(const variant of [0,1]){
@@ -70,12 +70,61 @@ test('both variants of every studio shape can crack, rebound and reset', async (
     assert.ok(pressed<before-.05,`${label} press ${before} -> ${pressed}`);
     assert.ok(events.cracks+events.crush>0,label+' crack');
     assert.ok(piece.position.z<anchorZ-.02,label+' anchor');
+    assert.ok(piece.scale.z<.6&&piece.scale.x>1.2,label+' flatten');
+    const shape=core.attributes.position.array.slice(),scale=piece.scale.clone();
     fingers.clear();
     for(let i=0;i<40;i++)model.advance(1/30);
-    assert.ok(height()>pressed+.03,`${label} rebound ${pressed} -> ${height()}`);
+    assert.ok(core.attributes.position.array.every((v,i)=>v===shape[i]),label+' hold');
+    assert.ok(piece.scale.equals(scale),label+' keep charm');
     assert.ok(core.attributes.position.array.every(Number.isFinite),label);
     model.reset();
     assert.ok(Math.abs(height()-before)<.015,label+' reset');
+    assert.equal(piece.scale.z,1.2);
     geo.dispose();
+  }
+});
+
+test('paw pads and overhanging decorations can be pressed independently',async()=>{
+  const {studio,model,THREE,fingers,createPressContact}=await createSoftGame();
+  const work=studio.squishy('paw');
+  const pin=studio.front(new THREE.Mesh(studio.geometryFor(work)),0,.7);
+  work.decorations.push({...pin,kind:'蝴蝶结',size:1.5,rotation:0});
+  const original=JSON.stringify(work),toy=studio.makeToy(work);
+  model.select(toy);model.reset();
+  const parts=toy.studio.decorationGroup.children,pad=parts[0],bow=parts.at(-1);
+  for(const [x,y,obj] of [[.22,.89,bow],[0,-.21,pad]]){
+    const ray=new THREE.Raycaster(new THREE.Vector3(x,y,5),new THREE.Vector3(0,0,-1));
+    const finger=Object.assign(createPressContact(THREE),{pid:1,sx:0,sy:0,hold:0,boost:0});
+    assert.ok(model.beginPointer(finger,ray));
+    fingers.set(1,finger);
+    for(let i=0;i<38;i++){model.advancePointer(finger,ray.ray,1/30);model.advance(1/30);}
+    fingers.clear();model.advance(1/30);
+    assert.ok(obj.scale.z<.6);
+    if(obj===bow)assert.equal(pad.scale.z,1);
+  }
+  assert.ok(bow.scale.z<.6);
+  assert.equal(JSON.stringify(work),original);
+});
+
+test('only filled toys burst on a deep press, stain the surface and reset cleanly',async()=>{
+  const {studio,model,THREE,scene,fingers,createPressContact}=await createSoftGame();
+  for(const [id,filling,expected] of [['paw',undefined,null],['paw','#ff3355','#ff3355'],['chocolate',undefined,'#ffd7bc'],['chocolate',null,null]]){
+    const work=studio.squishy(id);
+    if(filling!==undefined)work.filling=filling;
+    const toy=studio.makeToy(work);
+    assert.equal(toy.juice?.color??null,expected);
+    model.select(toy);model.reset();
+    const stain=scene.children.find(m=>m.geometry?.hasAttribute('juice')).geometry.attributes.juice.array;
+    const ray=new THREE.Raycaster(new THREE.Vector3(0,0,5),new THREE.Vector3(0,0,-1));
+    const f=Object.assign(createPressContact(THREE),{pid:1,sx:0,sy:0,hold:0,boost:0});
+    assert.ok(model.beginPointer(f,ray));fingers.set(1,f);
+    for(let i=0;i<39;i++){
+      model.advancePointer(f,ray.ray,1/30);model.advance(1/30);
+      if(i===12)assert.ok(!stain.some(Boolean));
+    }
+    fingers.clear();model.advance(1/30);
+    assert.equal(stain.some(Boolean),!!expected);
+    model.reset();
+    assert.ok(!stain.some(Boolean));
   }
 });

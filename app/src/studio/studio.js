@@ -1,9 +1,30 @@
-import * as T from 'three';
-import {categories,catalog,members,squishy,align,anchor,physicsReady,makeToy,waxColors,waxLayer,waxFinish} from './models.js';
-import {clear,showcase,preview,editor,draw} from './view.js';
+import {categories,catalog,ids,members,squishy,physicsReady,fillingColor} from './catalog.js';
+
+let T,align,anchor,makeToy,waxColors,waxLayer,waxFinish,clear,showcase,editor,draw;
+let engine,gameScripts;
+function loadEditor(){
+  return engine??=Promise.all([import('three'),import('./models.js'),import('./view.js')])
+    .then(([three,models,view])=>{
+      T=three;
+      ({align,anchor,makeToy,waxColors,waxLayer,waxFinish}=models);
+      ({clear,showcase,editor,draw}=view);
+    });
+}
+function loadGame(){
+  const scripts=$('#gameScripts').content.querySelectorAll('script');
+  return gameScripts??=Promise.all(Array.from(scripts,source=>new Promise((resolve,reject)=>{
+    const script=document.createElement('script');
+    script.async=false;
+    script.src=source.getAttribute('src');
+    script.onload=resolve;
+    script.onerror=reject;
+    document.head.append(script);
+  })));
+}
 
 const $=s=>document.querySelector(s);
 const page=$('#page');
+const homeMarkup=page.innerHTML;
 const steps=['category','shape','color','decorate','wax','complete'];
 const labels=['种类','造型','配色','装饰','裹蜡','完成'];
 const icon=name=>`<i class="icon" style="--i:url(vendor/lucide/icons/${name}.svg)"></i>`;
@@ -32,14 +53,18 @@ function persist(){
   catch{notice('浏览器无法保存当前进度');}
 }
 function home(){
-  page.innerHTML=`<section class="hero">
-    <div class="headline"><h1>Nini Studio</h1><p>Make it. Wax it. Squish it.</p></div>
-    <div id="showcase" aria-label="吐司、草莓和青蛙捏捏"></div>
-    <div class="launch">${button('begin','开始制作 '+icon('arrow-right'),'cta')}
-    ${work?button('resume',work.cured?'查看上次作品':'继续上次制作','plain'):''}</div></section>`;
+  if(!$('#begin'))page.innerHTML=homeMarkup;
+  $('#begin').disabled=false;
   $('#begin').onclick=restart;
-  if(work)$('#resume').onclick=()=>go(limit());
-  showcase($('#showcase'));
+  if(work&&!$('#resume')){
+    $('.launch').insertAdjacentHTML('beforeend',button('resume',work.cured?'查看上次作品':'继续上次制作','plain'));
+    $('#resume').onclick=()=>go(limit());
+  }
+  const host=$('#showcase'),cover=host.querySelector('img');
+  // Let the cover paint before starting the optional animated scene.
+  const animate=()=>loadEditor().then(()=>{if(host.isConnected&&!host.querySelector('canvas'))showcase(host);}).catch(()=>{});
+  if(cover.complete)requestAnimationFrame(animate);
+  else cover.onload=cover.onerror=animate;
 }
 function restart(){
   category=null;work=null;persist();go('category');
@@ -52,10 +77,14 @@ function heading(title){
     ${index>0&&step!=='complete'?button('next','下一步 '+icon('arrow-right'),'cta'):''}</div></section>`;
   $('#back').onclick=()=>index?go(steps[index-1]):location.hash='#/';
 }
+function thumbnail(id,variant=0){
+  const i=ids.indexOf(id);
+  return `<i class="thumbnail" role="img" aria-label="${catalog[id].name}" style="background-image:url(src/studio/models${variant===1?1:0}.webp);background-position:${i%4*100/3}% ${Math.floor(i/4)*50}%"></i>`;
+}
 function chooseCategory(){
   heading('今天想做哪一类？');
   $('#content').innerHTML=`<div class="shelves">${categories.map((name,i)=>`
-    <button data-category="${i}"><strong>${name}</strong><span>${members(i).map(id=>`<img alt="${catalog[id].name}" src="${preview(id)}">`).join('')}</span>${icon('chevron-right')}</button>`).join('')}</div>`;
+    <button data-category="${i}"><strong>${name}</strong><span>${members(i).map(id=>thumbnail(id)).join('')}</span>${icon('chevron-right')}</button>`).join('')}</div>`;
   bind('category',n=>{
     if(category!==+n)work=null;
     category=+n;persist();go('shape');
@@ -65,7 +94,7 @@ function chooseShape(){
   heading('选择你的捏捏');
   $('#content').innerHTML=`<div class="row">${categories.map((c,i)=>`<button data-cat="${i}" aria-pressed="${i===category}">${c}</button>`).join('')}</div>
     <div class="lineup">${members(category).map(id=>`<button data-id="${id}" aria-pressed="${work?.shapeId===id}">
-    <img src="${preview(id,work?.shapeId===id?(work.variant??0):0)}" alt="">${catalog[id].name}</button>`).join('')}</div>
+    ${thumbnail(id,work?.shapeId===id?work.variant:0)}${catalog[id].name}</button>`).join('')}</div>
     <div class="row variants">${work?catalog[work.shapeId].variants.map((v,i)=>`<button data-variant="${i}" aria-pressed="${work.variant===i}">${v}</button>`).join(''):''}</div>`;
   bind('cat',c=>{if(+c!==category){category=+c;work=null;persist();chooseShape();}});
   bind('id',id=>{
@@ -109,14 +138,34 @@ function color(part=0){
   bench('调出喜欢的颜色',`<h2>配色部位</h2><div class="row">${info.parts.map((name,i)=>`<button data-part="${i}" aria-pressed="${part===i}">${name}</button>`).join('')}</div>
     <h2>马卡龙色板</h2><div class="swatches">${palettes.map(c=>`<button aria-label="${c}" data-color="${c}" style="background:${c}"></button>`).join('')}</div>
     <label class="custom"><input type="color" value="${work.palette[part]}">自定义颜色 <output></output></label>
+    <div class="filling"><label><input type="checkbox" id="filled">爆浆内馅</label>
+      <input type="color" id="fillingColor" aria-label="内馅颜色" title="内馅颜色" value="#ff5070"></div>
     ${button('default',icon('rotate-ccw')+'恢复配色','plain')}`);
-  const picker=$('.custom input');
+  const picker=$('.custom input'),filled=$('#filled'),filling=$('#fillingColor');
+  function changed(){
+    work.colored=work.decorated=work.cured=false;
+    persist();
+  }
+  function syncFilling(){
+    const color=fillingColor(work);
+    filled.checked=!!color;
+    filling.disabled=!color;
+    if(color)filling.value=color;
+  }
+  filled.onchange=()=>{
+    if(filled.checked){
+      delete work.filling;
+      if(!fillingColor(work))work.filling=filling.value;
+    }else work.filling=null;
+    changed();syncFilling();
+  };
+  filling.oninput=()=>{work.filling=filling.value;changed();};
   function paint(c){
     if(c!==work.palette[part]){
       work.palette[part]=c;
-      work.colored=work.decorated=work.cured=false;
-      persist();
+      changed();
     }
+    syncFilling();
     picker.value=c;
     $('.custom output').textContent=c.toUpperCase();
     for(const swatch of page.querySelectorAll('[data-color]'))swatch.setAttribute('aria-pressed',swatch.dataset.color===c);
@@ -124,7 +173,7 @@ function color(part=0){
   }
   bind('part',i=>color(+i));bind('color',paint);
   picker.oninput=()=>paint(picker.value);
-  $('#default').onclick=()=>{work.palette=[...info.colors];work.colored=work.decorated=work.cured=false;persist();color(part);};
+  $('#default').onclick=()=>{work.palette=[...info.colors];delete work.filling;changed();color(part);};
   $('#next').onclick=()=>{work.colored=true;persist();go('decorate');};
   paint(work.palette[part]);
 }
@@ -453,9 +502,11 @@ async function collection(){
     if(!list.isConnected)return;
     const saved=entries.find(e=>e.id===work?.id);
     if(limit()==='complete'&&(!saved||JSON.stringify(saved.work)!==JSON.stringify(work))){
+      await loadEditor();
+      if(!list.isConnected)return;
       entries.unshift({id:'draft',work,thumb:capture(work),draft:true});
     }
-    list.innerHTML=entries.length?`<div class="saved">${entries.map(e=>`<article><button class="reopen" data-view="${e.id}" title="查看作品"><img src="${e.thumb||preview(e.work.shapeId,e.work.variant)}" alt="${escapeText(e.work.title||e.work.name)}"></button>
+    list.innerHTML=entries.length?`<div class="saved">${entries.map(e=>`<article><button class="reopen" data-view="${e.id}" title="查看作品">${e.thumb?`<img src="${e.thumb}" alt="${escapeText(e.work.title||e.work.name)}">`:thumbnail(e.work.shapeId,e.work.variant)}</button>
       <h2>${escapeText(e.work.title||e.work.name)}</h2><p>${escapeText(e.work.name)} · ${e.draft?'当前作品，尚未保存':new Date(e.updated).toLocaleDateString('zh-CN')}</p>
       <div class="row"><button data-edit="${e.id}">${icon('pencil')}继续编辑</button><button data-wax="${e.id}">${icon('paintbrush')}重新裹蜡</button><button data-play="${e.id}" ${e.work.cured&&physicsReady(e.work.shapeId)?'':'disabled'}>${icon('arrow-right')}捏压</button><button data-export="${e.id}" aria-label="导出作品图片">${icon('download')}</button>${e.draft?'':`<button data-delete="${e.id}" aria-label="删除作品">${icon('trash-2')}</button>`}</div>
       ${physicsReady(e.work.shapeId)?'':'<p class="hint unavailable">捏压适配中</p>'}</article>`).join('')}</div>`:`<div class="empty"><span>♡</span><h2>还没有收藏作品</h2><p>完成第一颗捏捏后，它会留在这里。</p>${button('startfirst','开始制作 '+icon('arrow-right'),'cta')}</div>`;
@@ -496,9 +547,14 @@ function limit(){
   if(work.variant===null||work.variant===undefined)return 'shape';
   return !work.colored?'color':!work.decorated?'decorate':!work.cured?'wax':'complete';
 }
-let game;
+let game,navigation=0;
+function loading(){
+  page.innerHTML=`<section class="loading"><p role="status">正在加载 3D 工作台…</p>${button('cancelLoad',icon('arrow-left')+'返回','plain')}</section>`;
+  $('#cancelLoad').onclick=()=>location.hash=step==='color'?path('shape'):'#/';
+}
 async function route(){
-  clear();yaw=0;
+  const visit=++navigation;
+  clear?.();yaw=0;
   undoStack=[];future=[];
   game?.pause();
   const url=new URL(location.href);
@@ -508,25 +564,40 @@ async function route(){
   const hash=location.hash;
   step=steps.find(s=>hash===path(s));
   window.scrollTo(0,0);
-  if(hash==='#/squish'&&limit()==='complete'){
-    page.replaceChildren();
-    $('#studio').hidden=true;$('#app').hidden=false;
-    try{
-      const {RoomEnvironment}=await import('three/addons/environments/RoomEnvironment.js');
-      if(hash!==location.hash)return;
-      game??=window.startSqueezeGame(T,RoomEnvironment,makeToy);
-      game.resume(structuredClone(work));
-    }catch(error){console.error(error);notice('3D 捏压工作台加载失败，请返回重试');}
-    return;
-  }
   $('#app').hidden=true;$('#studio').hidden=false;
   if(hash==='#/collection'){page.className='making';collection();return;}
-  if(hash==='#/squish'||steps.indexOf(step)>steps.indexOf(limit())){
+  const play=hash==='#/squish'&&limit()==='complete';
+  if((hash==='#/squish'&&!play)||steps.indexOf(step)>steps.indexOf(limit())){
     step=limit();history.replaceState(null,'',path(step));
   }
   page.className=step?'making':'';
   const render={category:chooseCategory,shape:chooseShape,color,decorate,wax,complete}[step]||home;
-  render();
+  if(!play&&!step)return home();
+  if(step==='category'||step==='shape'){
+    render();
+    loadEditor().catch(()=>{});
+    return;
+  }
+  try{
+    if(!editor||(play&&!game))loading();
+    if(play){
+      const [{RoomEnvironment}]=await Promise.all([import('three/addons/environments/RoomEnvironment.js'),loadEditor(),loadGame()]);
+      if(visit!==navigation)return;
+      page.replaceChildren();
+      $('#studio').hidden=true;$('#app').hidden=false;
+      game??=window.startSqueezeGame(T,RoomEnvironment,makeToy);
+      game.resume(structuredClone(work));
+    }else{
+      await loadEditor();
+      if(visit===navigation)render();
+    }
+  }catch(error){
+    if(visit!==navigation)return;
+    console.error(error);
+    $('#app').hidden=true;$('#studio').hidden=false;
+    loading();
+    $('.loading p').textContent='3D 工作台加载失败，请检查网络和图形加速后刷新。';
+  }
 }
 export function startStudio(){
   try{

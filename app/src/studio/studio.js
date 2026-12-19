@@ -1,38 +1,53 @@
 import {categories,catalog,ids,members,squishy,physicsReady,fillingColor} from './catalog.js';
 
 let T,align,anchor,makeToy,waxColors,waxLayer,waxFinish,clear,showcase,editor,draw;
-let engine,gameScripts,handsStarted=false;
+let engine,gameScripts,startSqueezeGame,RoomEnvironment,preloadHands;
 const mobile=matchMedia('(pointer: coarse), (max-width: 760px)').matches;
 function canPrefetch(){
   const net=navigator.connection;
   return !document.hidden&&!net?.saveData&&!/2g|3g/.test(net?.effectiveType||'');
 }
-async function surfaceReady(){
-  const script=$('script[src="src/physics/clay-surface.js"]');
-  if(!script.dataset.ready)await new Promise((resolve,reject)=>{
-    script.addEventListener('load',resolve,{once:true});
-    script.addEventListener('error',reject,{once:true});
-  });
-  if(typeof window.createClaySurface!=='function'||typeof window.icosphere!=='function')throw Error('Surface unavailable');
-}
-function loadEditor(){
-  return engine??=Promise.all([import('three'),import('./models.js'),import('./view.js'),surfaceReady()])
-    .then(([three,models,view])=>{
-      T=three;
-      ({align,anchor,makeToy,waxColors,waxLayer,waxFinish}=models);
-      ({clear,showcase,editor,draw}=view);
-    });
-}
-function loadGame(){
+async function originalModules(){
   const scripts=$('#gameScripts').content.querySelectorAll('script');
-  return gameScripts??=Promise.all(Array.from(scripts,source=>new Promise((resolve,reject)=>{
+  gameScripts??=Promise.all(Array.from(scripts,source=>new Promise((resolve,reject)=>{
     const script=document.createElement('script');
     script.async=false;
-    script.src=source.getAttribute('src');
+    script.src=source.getAttribute('src')+'?v=2';
     script.onload=resolve;
     script.onerror=reject;
     document.head.append(script);
   })));
+  const [T,models,view,room]=await Promise.all([
+    import('three'),import('./models.js'),import('./view.js'),
+    mobile?{}:import('three/addons/environments/RoomEnvironment.js'),gameScripts
+  ]);
+  return {T,models,view,RoomEnvironment:room.RoomEnvironment,
+    startSqueezeGame:window.startSqueezeGame,preloadHandTracker:window.preloadHandTracker};
+}
+async function loadRuntime(){
+  // A stalled mobile request must not block the original, independent script URLs.
+  const bundle=import('./workbench.js?v=2');
+  let timer;
+  const fallback=new Promise(resolve=>{
+    const start=()=>{
+      if(!timer)return;
+      clearTimeout(timer);timer=null;
+      resolve(originalModules());
+    };
+    timer=setTimeout(start,3500);
+    bundle.catch(start);
+  });
+  try{
+    const runtime=await Promise.any([bundle,fallback]);
+    // models.js also runs as a standalone module with the classic surface helpers.
+    if(runtime.icosphere)Object.assign(window,{icosphere:runtime.icosphere,createClaySurface:runtime.createClaySurface});
+    ({T,RoomEnvironment,startSqueezeGame,preloadHandTracker:preloadHands}=runtime);
+    ({align,anchor,makeToy,waxColors,waxLayer,waxFinish}=runtime.models);
+    ({clear,showcase,editor,draw}=runtime.view);
+  }finally{clearTimeout(timer);}
+}
+function loadEditor(){
+  return engine??=loadRuntime().catch(error=>{engine=null;throw error;});
 }
 
 const $=s=>document.querySelector(s);
@@ -63,7 +78,7 @@ coach.lastElementChild.onclick=()=>finishHint(currentHint);
 function hint(text,key=step){
   if(learned.has(key))return;
   currentHint=key;
-  const host=key==='gesture'?$('#camera'):key==='press'?$('#app'):$('.flow>h1');
+  const host=key==='home'?$('.launch'):key==='gesture'?$('#camera'):key==='press'?$('#app'):$('.flow>h1');
   if(!host)return;
   coach.dataset.topic=key;
   if(coach.firstElementChild.textContent!==text)coach.firstElementChild.textContent=text;
@@ -75,16 +90,17 @@ window.niniInputHint=state=>{
   coach.remove();
   if(state==='off')return;
   hint({
+    prepare:'整只手入镜。先握拳，再张开拿起，最后握紧捏压。',
     frame:'让整只手出现在镜头里。',
-    fist:'手已入镜，握拳停一下。',
-    open:'现在张开手掌，拿起捏捏。',
+    fist:'手已入镜，握拳停一下，先别移动。',
+    open:'3 秒内张开手掌，拿起捏捏。',
     squeeze:'拿稳了！手停住，再握拳捏压。',
     release:'捏到了！松开手，形状会保留。'
   }[state],'gesture');
   if(state==='release')gestureTimer=setTimeout(()=>finishHint('gesture'),2600);
 };
 function openGuide(){
-  let index=0;
+  let index=step==='complete'?3:step==='wax'?2:['color','decorate'].includes(step)?1:0;
   function display(){
     $('#guideCount').textContent=`${index+1} / ${guideSteps.length}`;
     $('#guideArt').style.backgroundPositionX=`${index*100/(guideSteps.length-1)}%`;
@@ -129,7 +145,8 @@ function persist(){
 function home(){
   if(!$('#begin .icon'))page.innerHTML=homeMarkup;
   $('#begin').disabled=false;
-  $('#begin').onclick=restart;
+  $('#begin').onclick=()=>{finishHint('home');restart();};
+  if(!work)hint('点「开始制作」，选一个喜欢的造型。','home');
   if(work&&!$('#resume')){
     $('.launch').insertAdjacentHTML('beforeend',button('resume',work.cured?'查看上次作品':'继续上次制作','plain'));
     $('#resume').onclick=()=>go(limit());
@@ -461,7 +478,7 @@ function wax(){
   function waxHint(){
     const ratio=covered/total;
     hint(!$('#next').disabled?'覆盖达标！点「凝固蜡层」定型。':
-      !covered?'按住捏捏来回涂蜡，选大刷子铺得更快。':
+      !covered?'选大刷子，按住捏捏来回滑动，先刷正面。':
       ratio<.30?'沿着边缘继续刷，把这一面涂满。':
       ratio<.57&&Math.cos(yaw)>.8?'点「背面」翻转，再刷另一面。':
       ratio<.57?'刷满背面，别漏掉边缘。':'用左右箭头转到侧面，补刷到 80%。');
@@ -700,7 +717,7 @@ function loading(error){
   if(!error)loadTimer=setTimeout(()=>{
     status.textContent='加载时间较长，可以继续等待或重新加载。';
     retry.hidden=false;
-  },12000);
+  },7500);
   $('#cancelLoad').onclick=()=>location.hash=step==='color'?path('shape'):'#/';
 }
 async function route(){
@@ -721,14 +738,11 @@ async function route(){
   step=steps.find(s=>hash===path(s));
   window.scrollTo(0,0);
   $('#app').hidden=true;$('#studio').hidden=false;
-  if(!handsStarted&&canPrefetch()&&(step||hash==='#/collection'||hash==='#/squish')){
-    handsStarted=true;
-    if(window.preloadHandTracker)window.preloadHandTracker();
-    else $('script[src="src/input/hand-tracking.js"]').addEventListener('load',()=>{
-      if(canPrefetch())window.preloadHandTracker?.();
-    },{once:true});
+  if(hash==='#/collection'){
+    page.classList.add('making');collection();
+    if(canPrefetch())loadEditor().catch(()=>{});
+    return;
   }
-  if(hash==='#/collection'){page.classList.add('making');collection();return;}
   const play=hash==='#/squish'&&limit()==='complete';
   if((hash==='#/squish'&&!play)||steps.indexOf(step)>steps.indexOf(limit())){
     step=limit();history.replaceState(null,'',path(step));
@@ -738,26 +752,23 @@ async function route(){
   if(!play&&!step)return home();
   if(step==='category'||step==='shape'){
     render();
-    if(canPrefetch()&&(!mobile||step==='shape'))loadEditor().catch(()=>{});
+    if(canPrefetch())loadEditor().catch(()=>{});
     return;
   }
   try{
-    if(!editor||(play&&!game))loading();
+    if(!editor)loading();
+    await loadEditor();
+    if(visit!==navigation)return;
     if(play){
-      const [{RoomEnvironment}]=await Promise.all([mobile?{}:import('three/addons/environments/RoomEnvironment.js'),loadEditor(),loadGame()]);
-      if(visit!==navigation)return;
       page.replaceChildren();
       $('#studio').hidden=true;$('#app').hidden=false;
-      game??=window.startSqueezeGame(T,RoomEnvironment,makeToy);
+      game??=startSqueezeGame(T,RoomEnvironment,makeToy);
       game.resume(structuredClone(work));
-      hint(fillingColor(work)?'按住捏捏挤出流心，松手保留形状。':'按住捏扁，松手定型。点回转箭头复原。','press');
-      if(canPrefetch())window.preloadHandTracker?.();
+      hint((fillingColor(work)?'按住挤出流心。':'按住捏扁，松手定型。')+'点顶部摄像头，用手势捏。','press');
     }else{
-      await loadEditor();
-      if(visit!==navigation)return;
       render();
-      if(canPrefetch())loadGame().catch(()=>{});
     }
+    if(canPrefetch())preloadHands();
   }catch(error){
     if(visit!==navigation)return;
     console.error(error);

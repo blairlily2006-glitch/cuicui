@@ -6,5 +6,6 @@
 *.task binary
 
 app/vendor/** linguist-vendored
+app/src/studio/workbench.js linguist-generated -diff
 app/previews/osmanthus.html linguist-generated
 app/previews/apple-model.html linguist-generated

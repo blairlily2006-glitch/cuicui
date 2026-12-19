@@ -166,6 +166,14 @@ h1:has(>#coach){position:relative}
 h1>#coach{position:absolute;top:100%;left:0;right:0}
 #app>#coach{position:absolute;bottom:max(16px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:max-content;max-width:94%;background:var(--cream);border-radius:16px;padding:5px 12px}
 #camera>#coach{font-size:13px;padding:4px 2px 0}
+.launch{position:relative}
+.launch>#coach{position:absolute;top:calc(100% + 12px);left:50%;transform:translateX(-50%);width:max-content;max-width:96vw}
+#notice:not(:empty)+#app>#coach{bottom:calc(74px + env(safe-area-inset-bottom))}
+@media(max-width:380px){
+ .headline h1{font-size:40px}
+ .mast .wordmark{font-size:12px;gap:4px}
+ .launch>#coach{font-size:12px;gap:3px}
+}
 
 @media(max-width:700px),(pointer:coarse) and (max-height:500px) and (max-width:960px){
  #studio:has(.steps) .mast{height:52px;flex-basis:52px}

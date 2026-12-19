@@ -5,6 +5,11 @@
   "license": "MIT",
   "description": "Squeeze crispy-shelled squishy toys in the browser with mouse, touch or hand gestures.",
   "scripts": {
+    "build": "node tools/pack-workbench.cjs",
+    "check:build": "node tools/pack-workbench.cjs --check",
     "test": "node --test"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
   }
 }

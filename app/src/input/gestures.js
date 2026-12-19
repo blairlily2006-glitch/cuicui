@@ -98,7 +98,7 @@ function createGestureInput({THREE, camera, fingers, getModel, getToy, soft, fee
       default:return '无法连接摄像头，请检查设备或换用 Chrome、Edge 重试。';
     }
   }
-  let handHint='',slowTimer;
+  let handHint='',slowTimer,previewTimer;
   function showHandHint(state){
     if(state===handHint)return;
     handHint=state;
@@ -123,32 +123,15 @@ function createGestureInput({THREE, camera, fingers, getModel, getToy, soft, fee
     go.hidden=cb.disabled=true;
     panel.hidden=$('#start').hidden=false;
     $('#mouseBtn').textContent='取消';
-    // Avoid holding a live video track through a slow first download.
     loading=new AbortController();
     const stalled=()=>cameraError('手势识别加载超时，请检查网络后重试。');
-    let assets,progress=0,slow=false;
-    const report=()=>say(`正在加载手势识别 ${progress}%${slow?'，可以先用手指或鼠标捏。':''}`);
-    slowTimer=setTimeout(()=>{slow=true;report();},8000);
-    try{
-      assets=await waitForHandAssets({
-        signal:loading.signal,
-        onProgress(percent){
-          if(request!==cameraRequest)return;
-          clearTimeout(timeout);
-          timeout=setTimeout(stalled,90000);
-          progress=percent;report();
-        }
-      });
-      if(request!==cameraRequest)return;
-      clearTimeout(timeout);
-    }catch(e){
-      if(request!==cameraRequest)return;
-      console.warn('手势资源加载失败',e);
-      return cameraError('手势资源加载失败，请检查网络后重试。');
-    }
-    clearTimeout(slowTimer);
+    let assets,progress=0,slow=false,playing=false;
+    const report=()=>{
+      if(playing)say(`正在加载手势识别 ${progress}%${slow?'，可以先用手指或鼠标捏。':''}`);
+    };
     say('正在请求摄像头权限…');
-    try{
+    // Request access during the tap, without waiting for the model download.
+    async function openPreview(){
       const input=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:mobile?640:1280},height:{ideal:mobile?480:720},frameRate:{ideal:mobile?24:30}},audio:false});
       if(request!==cameraRequest){for(const track of input.getTracks())track.stop();return;}
       stream=input;
@@ -159,20 +142,41 @@ function createGestureInput({THREE, camera, fingers, getModel, getToy, soft, fee
       say('正在打开视频预览…');
       video.muted=true;
       video.srcObject=stream;
-      timeout=setTimeout(()=>cameraError('没有收到摄像头画面，请检查镜头开关或关闭其他视频应用。'),12000);
+      previewTimer=setTimeout(()=>cameraError('没有收到摄像头画面，请检查镜头开关或关闭其他视频应用。'),8000);
       await video.play();
       if(request!==cameraRequest)return;
-      clearTimeout(timeout);
+      clearTimeout(previewTimer);
+      playing=true;
+      showHandHint('prepare');
+      report();
     }
-    catch(e){
+    slowTimer=setTimeout(()=>{slow=true;report();},7500);
+    let downloadFailed=false;
+    try{
+      [,assets]=await Promise.all([openPreview(),waitForHandAssets({
+        signal:loading.signal,
+        onProgress(percent){
+          if(request!==cameraRequest)return;
+          clearTimeout(timeout);
+          timeout=setTimeout(stalled,30000);
+          progress=percent;report();
+        }
+      }).then(result=>{
+        if(request===cameraRequest)clearTimeout(timeout);
+        return result;
+      },error=>{downloadFailed=true;throw error;})]);
       if(request!==cameraRequest)return;
+      clearTimeout(slowTimer);
+    }catch(e){
+      if(request!==cameraRequest)return;
+      if(downloadFailed)return cameraError('手势资源加载失败，请检查网络后重试。');
       return cameraError(inputError(e));
     }
     vw=video.videoWidth||1280;vh=video.videoHeight||720;
     if(!landmarker){
       say('摄像头已开启，正在启动手势识别…');
       try{
-        timeout=setTimeout(stalled,90000);
+        timeout=setTimeout(stalled,30000);
         const tracker=(await createHandTracker({signal:loading.signal,assets})).landmarker;
         if(request!==cameraRequest){tracker.close();return;}
         clearTimeout(timeout);
@@ -190,6 +194,7 @@ function createGestureInput({THREE, camera, fingers, getModel, getToy, soft, fee
   }
   function stopCam(){
     clearTimeout(slowTimer);
+    clearTimeout(previewTimer);
     showHandHint('off');
     cameraRequest++;
     clearTimeout(timeout);

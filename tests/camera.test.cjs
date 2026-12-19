@@ -32,20 +32,40 @@ function setup(t, waitForHandAssets=async()=>({})) {
   return {input, $, click, media, track, stream, tracker};
 }
 
-test('a slow hand download can be cancelled without ever opening the camera', async t => {
-  let release;
-  const {click, $, media} = setup(t,({onProgress})=>new Promise(resolve=>{
+test('preview starts immediately and cancellation stops both video and a slow download', async t => {
+  let release,signal;
+  const {click, $, media, track, stream, input} = setup(t,({onProgress,signal:abort})=>new Promise(resolve=>{
+    signal=abort;
     onProgress(32);
     release=resolve;
   }));
-  media.getUserMedia=t.mock.fn();
+  media.getUserMedia=t.mock.fn(async()=>stream);
   click('#camBtn');
+  assert.equal(media.getUserMedia.mock.callCount(),1);
+  await tick();
+  assert.equal($('#vid').srcObject,stream);
+  assert.equal($('#preview').hidden,false);
   assert.match($('#msg').textContent,/32%/);
   click('#mouseBtn');
   release({});
   await tick();
-  assert.equal(media.getUserMedia.mock.callCount(),0);
+  assert.equal(signal.aborted,true);
+  assert.equal(track.stop.mock.callCount(),1);
+  assert.equal(input.active,false);
   assert.equal($('#camera').hidden,true);
+});
+
+test('model download failure closes the live preview and offers a retry', async t => {
+  let fail;
+  const {click, $, track} = setup(t,()=>new Promise((_,reject)=>{fail=reject;}));
+  click('#camBtn');
+  await tick();
+  fail(Error('offline'));
+  await tick();
+  assert.equal(track.stop.mock.callCount(),1);
+  assert.equal($('#vid').srcObject,null);
+  assert.equal($('#goBtn').hidden,false);
+  assert.match($('#msg').textContent,/手势资源加载失败/);
 });
 
 test('a late camera grant after cancellation releases the stream without showing it', async t => {

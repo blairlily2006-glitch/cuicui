@@ -1,8 +1,8 @@
-# 脆皮捏捏 · Cuipi Nienie
+# nienie studio
 
 [English](README.en.md)
 
-[在线打开 Nini Studio 捏捏研究所](https://blairlily2006-glitch.github.io/cuicui/)。从甜品、水果、动物三类共 12 款造型中挑一款，每款有两种变体。亲手配色、摆装饰、裹蜡，再捏碎自己做的脆皮。
+[在线打开 nienie studio](https://blairlily2006-glitch.github.io/cuicui/)。从甜品、水果、动物三类共 12 款造型中挑一款，每款有两种变体。亲手配色、摆装饰、裹蜡，再捏碎自己做的脆皮。
 
 [我的 DIY 作品](https://blairlily2006-glitch.github.io/cuicui/app/index.html#/collection) 只展示你在当前浏览器、当前站点制作的作品。
 
@@ -112,6 +112,10 @@ DIY 造型与变体见 [`app/src/studio/models.js`](app/src/studio/models.js)，
 - [`app/previews/osmanthus.html`](app/previews/osmanthus.html)：桂花酿独立预览。由建模脚本生成，不要手动改。
 - [`app/previews/apple-model.html`](app/previews/apple-model.html)：苹果模型的单文件预览，可单独下载。
 - [`app/src/toys/apple/preview.html`](app/src/toys/apple/preview.html)：苹果预览的开发版，直接引用游戏源码，改完刷新就能看到当前模型和材质。
+
+### 更新工作台
+
+网站直接使用已提交的 `app/src/studio/workbench.js`。修改 3D 模型、视图、手势或物理脚本后，首次运行 `npm ci` 安装构建工具，再执行 `npm run build`，将生成文件和源码一起提交。`npm run check:build` 可检查两者是否同步。
 
 ### 运行测试
 

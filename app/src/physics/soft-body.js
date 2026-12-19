@@ -585,7 +585,7 @@ function createSoftBody({THREE, renderer, scene, sun, fingers, events: ev, feedb
       g.fillStyle='#fff';g.fillText(toy.juice.word,bw/2-w2*0.7+w2/2,-bh/2-2);}
     g.restore();
     g.save();g.translate(bpx(0),bpy(BY0+0.1));g.scale(1/asp,1);g.font='500 18px '+F;g.fillStyle='rgba(60,40,35,0.5)';g.textAlign='center';g.textBaseline='middle';   // 印在靠近你的那条边上（平躺着，看得正）
-    g.fillText('脆皮捏捏 · 解压玩具',0,0);g.restore();
+    g.fillText('nienie studio',0,0);g.restore();
     bagDirty=true;
   }
   // 换捏捏时：按它的大小定袋子的尺寸

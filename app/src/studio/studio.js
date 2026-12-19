@@ -36,8 +36,7 @@ function home(){
     <div class="headline"><h1>Nini Studio</h1><p>Make it. Wax it. Squish it.</p></div>
     <div id="showcase" aria-label="吐司、草莓和青蛙捏捏"></div>
     <div class="launch">${button('begin','开始制作 '+icon('arrow-right'),'cta')}
-    ${work?button('resume',work.cured?'查看上次作品':'继续上次制作','plain'):''}</div>
-    <a class="classic" href="#/classic">经典捏捏 ${icon('chevron-right')}</a></section>`;
+    ${work?button('resume',work.cured?'查看上次作品':'继续上次制作','plain'):''}</div></section>`;
   $('#begin').onclick=restart;
   if(work)$('#resume').onclick=()=>go(limit());
   showcase($('#showcase'));
@@ -419,13 +418,13 @@ async function saveWork(button,view){
     const data=structuredClone(work);
     const thumb=view?view.canvas.toDataURL('image/png'):capture(data);
     await putWork({id:data.id,work:data,updated:data.updatedAt,thumb});
-    notice('作品已保存到我的作品');
+    notice('已保存到我的 DIY 作品');
   }catch{notice('保存失败，请检查浏览器存储设置');}
   finally{button.disabled=false;}
 }
 function complete(){
   bench('你的作品完成了',`<label class="namefield">给它取个名字 <input id="workname" maxlength="30" value="${escapeText(work.title||work.name)}"></label>
-    <div class="row">${button('save','保存到我的作品','cta')}${button('reedit',icon('pencil')+'再编辑一次','plain')}</div>
+    <div class="row">${button('save','保存作品','cta')}${button('reedit',icon('pencil')+'再编辑一次','plain')}</div>
     ${button('play','开始捏压 '+icon('arrow-right'),'cta')}`);
   const title=$('#workname');
   const view=show();
@@ -445,16 +444,20 @@ function capture(data){
   }finally{holder.remove();clear();}
 }
 async function collection(){
-  page.innerHTML=`<section class="flow collection-page"><h1>我的作品</h1><p>每一颗都是独一无二的。</p><div id="works"></div>
+  page.innerHTML=`<section class="flow collection-page"><h1>我的 DIY 作品</h1><p>每一颗都是独一无二的。</p><div id="works"></div>
     <div class="actions">${button('backhome',icon('arrow-left')+'回到首页','plain')}</div></section>`;
   $('#backhome').onclick=()=>location.hash='#/';
   const list=$('#works');
   try{
     const entries=await allWorks();
     if(!list.isConnected)return;
+    const saved=entries.find(e=>e.id===work?.id);
+    if(limit()==='complete'&&(!saved||JSON.stringify(saved.work)!==JSON.stringify(work))){
+      entries.unshift({id:'draft',work,thumb:capture(work),draft:true});
+    }
     list.innerHTML=entries.length?`<div class="saved">${entries.map(e=>`<article><button class="reopen" data-view="${e.id}" title="查看作品"><img src="${e.thumb||preview(e.work.shapeId,e.work.variant)}" alt="${escapeText(e.work.title||e.work.name)}"></button>
-      <h2>${escapeText(e.work.title||e.work.name)}</h2><p>${escapeText(e.work.name)} · ${new Date(e.updated).toLocaleDateString('zh-CN')}</p>
-      <div class="row"><button data-edit="${e.id}">${icon('pencil')}继续编辑</button><button data-wax="${e.id}">${icon('paintbrush')}重新裹蜡</button><button data-play="${e.id}" ${e.work.cured&&physicsReady(e.work.shapeId)?'':'disabled'}>${icon('arrow-right')}捏压</button><button data-export="${e.id}" aria-label="导出作品图片">${icon('download')}</button><button data-delete="${e.id}" aria-label="删除作品">${icon('trash-2')}</button></div>
+      <h2>${escapeText(e.work.title||e.work.name)}</h2><p>${escapeText(e.work.name)} · ${e.draft?'当前作品，尚未保存':new Date(e.updated).toLocaleDateString('zh-CN')}</p>
+      <div class="row"><button data-edit="${e.id}">${icon('pencil')}继续编辑</button><button data-wax="${e.id}">${icon('paintbrush')}重新裹蜡</button><button data-play="${e.id}" ${e.work.cured&&physicsReady(e.work.shapeId)?'':'disabled'}>${icon('arrow-right')}捏压</button><button data-export="${e.id}" aria-label="导出作品图片">${icon('download')}</button>${e.draft?'':`<button data-delete="${e.id}" aria-label="删除作品">${icon('trash-2')}</button>`}</div>
       ${physicsReady(e.work.shapeId)?'':'<p class="hint unavailable">捏压适配中</p>'}</article>`).join('')}</div>`:`<div class="empty"><span>♡</span><h2>还没有收藏作品</h2><p>完成第一颗捏捏后，它会留在这里。</p>${button('startfirst','开始制作 '+icon('arrow-right'),'cta')}</div>`;
     $('#startfirst')?.addEventListener('click',restart);
     for(const action of ['view','edit','wax','play','delete','export']){
@@ -463,12 +466,13 @@ async function collection(){
         if(action==='delete'){
           if(!confirm(`删除作品“${entry.work.title||entry.work.name}”？`))return;
           removeWork(id).then(()=>{
-            if(work?.id===id){work=null;category=null;persist();}
+            if(work?.id===id&&!entries.some(e=>e.draft)){work=null;category=null;persist();}
             if(list.isConnected)collection();
           }).catch(()=>notice('删除失败，请重试'));
         }
         else if(action==='export')download(entry.thumb,`${entry.work.title||entry.work.name}.png`);
         else{
+          if(!entry.draft&&entries.some(e=>e.draft)&&!confirm('当前作品尚未保存，切换将替换这份草稿。继续吗？'))return;
           category=categories.findIndex((_,i)=>members(i).includes(entry.work.shapeId));
           if(category<0)return notice('暂不支持这件作品的造型');
           work=structuredClone(entry.work);
@@ -497,26 +501,24 @@ async function route(){
   clear();yaw=0;
   undoStack=[];future=[];
   game?.pause();
+  const url=new URL(location.href);
+  url.searchParams.delete('toy');
+  if(url.hash==='#/classic')url.hash='#/';
+  if(url.href!==location.href)history.replaceState(null,'',url);
   const hash=location.hash;
-  const classic=hash==='#/classic'||(!hash&&new URLSearchParams(location.search).has('toy'));
   step=steps.find(s=>hash===path(s));
   window.scrollTo(0,0);
-  if(classic||(hash==='#/squish'&&limit()==='complete')){
+  if(hash==='#/squish'&&limit()==='complete'){
     page.replaceChildren();
     $('#studio').hidden=true;$('#app').hidden=false;
-    $('.return').href=classic?'#/':path('complete');
-    $('.return').textContent=classic?'返回首页':'返回作品';
-    $('#saveGame').hidden=true;
     try{
       const {RoomEnvironment}=await import('three/addons/environments/RoomEnvironment.js');
       if(hash!==location.hash)return;
       game??=window.startSqueezeGame(T,RoomEnvironment,makeToy);
-      game.resume(classic?null:structuredClone(work));
+      game.resume(structuredClone(work));
     }catch(error){console.error(error);notice('3D 捏压工作台加载失败，请返回重试');}
     return;
   }
-  const url=new URL(location.href);
-  if(url.searchParams.has('toy')){url.searchParams.delete('toy');history.replaceState(null,'',url);}
   $('#app').hidden=true;$('#studio').hidden=false;
   if(hash==='#/collection'){page.className='making';collection();return;}
   if(hash==='#/squish'||steps.indexOf(step)>steps.indexOf(limit())){

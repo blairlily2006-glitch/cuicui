@@ -1,8 +1,8 @@
 'use strict';
 
 function createGestureInput({THREE, camera, fingers, getModel, getToy, soft, feedback, nextId}) {
-  const $=s=>document.querySelector(s), toySelect=$('#toySel');
-  const isCoarse=matchMedia('(pointer: coarse)').matches, {clamp}=THREE.MathUtils;
+  const $=s=>document.querySelector(s);
+  const {clamp}=THREE.MathUtils;
   const tmpV=new THREE.Vector3();
   const video=$('#vid'),pvc=$('#pv'),pvg=pvc.getContext('2d'),ov=$('#ov'),og=ov.getContext('2d'),msgEl=$('#msg');
   const DPRo=Math.min(window.devicePixelRatio||1,2);
@@ -69,71 +69,112 @@ function createGestureInput({THREE, camera, fingers, getModel, getToy, soft, fee
     for(const side of ['R','L'])if(!seen[side]){const h=HANDS[side];h.lost++;if(h.lost>8)h.on=false;}
   }
   function detectHands(){
-    if(!(landmarker&&stream&&video.readyState>=2&&video.currentTime!==lastVT))return;
+    if(!(camOn&&landmarker&&stream&&video.readyState>=2&&video.currentTime!==lastVT))return;
     lastVT=video.currentTime;
-    let res=null;try{res=landmarker.detectForVideo(video,performance.now());}catch(e){res=null;}
-    if(res)useResult(res);
+    try{useResult(landmarker.detectForVideo(video,performance.now()));}
+    catch(e){
+      console.warn('手势识别失败',e);
+      cameraError('手势识别中断，请重试。');
+    }
   }
   function say(t,err){msgEl.textContent=t;msgEl.classList.toggle('err',!!err);}
-  let cameraRequest=0;
+  let cameraRequest=0,timeout;
+  const panel=$('#camera'),cb=$('#camBtn'),go=$('#goBtn');
+  function cameraError(message){
+    stopCam();
+    panel.hidden=$('#start').hidden=go.hidden=false;
+    $('#mouseBtn').textContent='关闭';
+    say(message,true);
+  }
+  function inputError(e){
+    switch(e.name){
+      case 'NotAllowedError':case 'SecurityError':
+        return '摄像头访问被拒绝。请允许此网站使用摄像头，并检查系统权限。内置浏览器请改用 Chrome 或 Edge 打开。';
+      case 'NotFoundError':return '没有检测到摄像头，请检查设备连接。';
+      case 'NotReadableError':case 'AbortError':
+        return '摄像头可能被占用，请关闭其他视频应用，检查镜头开关后重试。';
+      default:return '无法连接摄像头，请检查设备或换用 Chrome、Edge 重试。';
+    }
+  }
   async function startCam(){
+    if(!window.isSecureContext)return cameraError('当前网址不支持摄像头，请使用 HTTPS 或本机 localhost 打开。');
+    const policy=document.permissionsPolicy||document.featurePolicy;
+    if(!navigator.mediaDevices?.getUserMedia||policy?.allowsFeature?.('camera')===false)
+      return cameraError('当前浏览器或嵌入页面不允许使用摄像头。请用 Chrome 或 Edge 直接打开此网址。');
     const request=++cameraRequest;
-    const go=$('#goBtn'),cb=$('#camBtn');go.disabled=true;cb.disabled=true;$('#start').hidden=false;
-    say('正在打开摄像头…');
+    go.hidden=cb.disabled=true;
+    panel.hidden=$('#start').hidden=false;
+    $('#mouseBtn').textContent='取消';
+    say('正在请求摄像头权限…');
     try{
       const input=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:720}},audio:false});
       if(request!==cameraRequest){for(const track of input.getTracks())track.stop();return;}
       stream=input;
+      stream.getVideoTracks()[0].addEventListener('ended',()=>{
+        if(request===cameraRequest)cameraError('摄像头连接已断开，请检查设备和权限后重试。');
+      },{once:true});
+      $('#preview').hidden=false;
+      say('正在打开视频预览…');
+      video.muted=true;
       video.srcObject=stream;
+      timeout=setTimeout(()=>cameraError('没有收到摄像头画面，请检查镜头开关或关闭其他视频应用。'),12000);
       await video.play();
       if(request!==cameraRequest)return;
+      clearTimeout(timeout);
     }
     catch(e){
       if(request!==cameraRequest)return;
-      stopCam();
-      say(e&&e.name==='NotAllowedError'?'摄像头被拒绝了。点地址栏左边的图标，把摄像头改成“允许”，再点一次。'
-        :(e&&e.name==='NotFoundError'?'没找到摄像头。插上后再点一次。':'摄像头没打开：'+((e&&(e.message||e.name))||'未知原因')),true);return;}
+      return cameraError(inputError(e));
+    }
     vw=video.videoWidth||1280;vh=video.videoHeight||720;
     if(!landmarker){
-      say('正在加载手部识别…');
+      say('摄像头已开启，正在加载手势识别…');
       try{
+        timeout=setTimeout(()=>cameraError('手势识别加载超时，请检查网络后重试。'),90000);
         const tracker=(await createHandTracker()).landmarker;
         if(request!==cameraRequest){tracker.close();return;}
+        clearTimeout(timeout);
         landmarker=tracker;
       }
-      catch(e){if(request!==cameraRequest)return;stopCam();say('手部识别没加载出来：'+((e&&e.message)||e),true);return;}
+      catch(e){
+        if(request!==cameraRequest)return;
+        console.warn('手势模型加载失败',e);
+        return cameraError('摄像头可用，但手势识别加载失败。请检查网络、刷新页面后重试。');
+      }
     }
-    say('');camOn=true;$('#start').hidden=true;cb.disabled=false;cb.textContent='关掉摄像头';$('#recBtn').hidden=false;
-    $('#preview').hidden=!skelOn;fitPreview();syncCamClasses();
+    say('');camOn=true;$('#start').hidden=true;cb.disabled=false;
+    $('.cam-tools').hidden=false;fitPreview();syncCamClasses();
   }
   function stopCam(){
     cameraRequest++;
+    clearTimeout(timeout);
     getModel()?.endStretch?.('hands');
     if(stream){for(const t of stream.getTracks())t.stop();stream=null;}
     video.srcObject=null;camOn=false;lastVT=-1;
     say('');syncCamClasses();
-    $('#goBtn').disabled=$('#camBtn').disabled=false;
-    rec=null;recBtn.disabled=false;recBtn.textContent='录一段';
+    cb.disabled=false;
+    rec=null;recBtn.disabled=false;recBtn.textContent='记录手势';
     for(const sd of ['R','L']){const h=HANDS[sd];h.on=false;h.st='idle';h.arm=0;h.armFist=false;releaseHand(h);}
-    $('#preview').hidden=true;$('#camBtn').textContent='打开摄像头';$('#recBtn').hidden=true;
+    panel.hidden=$('#start').hidden=$('#preview').hidden=$('.cam-tools').hidden=true;
+    pvg.clearRect(0,0,pvc.width,pvc.height);
+    const tracker=landmarker;landmarker=null;
+    tracker?.close();
   }
   $('#goBtn').addEventListener('click',startCam);
-  $('#mouseBtn').addEventListener('click',()=>{stopCam();$('#start').hidden=true;});
-  // 手机上：没有空格键和鼠标，开场说明换成手机的说法；手机要立起来，两只手才能都空出来
-  if(isCoarse){
-    $('#mouseBtn').textContent='先用手指试试';
-    $('#start').querySelector('p').textContent='把手机立起来，前置摄像头对着你。先握一下拳再张开，把它拿起来；之后它一直握在你手里：四根手指在后面托着，拇指在前面，慢慢握紧就是在捏。';
-  }
+  $('#mouseBtn').addEventListener('click',stopCam);
+  window.addEventListener('pagehide',stopCam);
   $('#camBtn').addEventListener('click',()=>{if(camOn)stopCam();else startCam();});
   $('#skelBtn').addEventListener('click',()=>{
-    skelOn=!skelOn;const b=$('#skelBtn');b.textContent=skelOn?'骨架 开':'骨架 关';b.setAttribute('aria-pressed',String(skelOn));
-    $('#preview').hidden=!skelOn||!camOn;fitPreview();
+    skelOn=!skelOn;$('#skelBtn').setAttribute('aria-pressed',String(skelOn));
+    pvc.hidden=!skelOn;
   });
   function fitPreview(){const b=$('#preview').getBoundingClientRect();pvc.width=Math.round((b.width||240)*DPRo);pvc.height=Math.round((b.height||135)*DPRo);pvg.setTransform(DPRo,0,0,DPRo,0,0);}
   function fitOverlay(){ov.width=Math.round(innerWidth*DPRo);ov.height=Math.round(innerHeight*DPRo);og.setTransform(DPRo,0,0,DPRo,0,0);}
 
   function syncCamClasses() {
     $('#app').classList.toggle('camera-on',camOn);
+    cb.setAttribute('aria-label',camOn?'关闭摄像头':'打开摄像头');
+    cb.setAttribute('aria-pressed',String(camOn));
   }
 
   const SOLO_SPREAD=1.7;
@@ -147,7 +188,7 @@ function createGestureInput({THREE, camera, fingers, getModel, getToy, soft, fee
   }
   // 空格键：把画面里所有还没拿起来的手一起拿起来
   document.addEventListener('keydown',e=>{
-    if(e.code!=='Space'||e.repeat||!camOn||e.target===toySelect)return;
+    if(e.code!=='Space'||e.repeat||!camOn||e.target.closest?.('button,a,input,select,textarea'))return;
     e.preventDefault();feedback.unlock();pickUp(HANDS.R);pickUp(HANDS.L);
   });
   function relGrip(h){return (relCurl(h,1)+relCurl(h,2)+relCurl(h,3)+relCurl(h,4))/4;}
@@ -306,7 +347,7 @@ function createGestureInput({THREE, camera, fingers, getModel, getToy, soft, fee
       const col=side==='R'?'217,72,111':'43,138,126';
       const pad=getModel().supportPoint?.(side,supportPoint);
       // 你的手：按捏捏的大小画在它前面，跟你的手一模一样地动（拿起来前淡一些）
-      if(h.ghost&&h.ghostInit){
+      if(skelOn&&h.ghost&&h.ghostInit){
         const zf=pad?pad.z:COM.z+0.95,hold=h.st==='hold',tip=h.ghost[TIPS[0]];
         const ox=pad?pad.x-tip[0]:0,oy=pad?pad.y-tip[1]:0;
         const P=h.ghost.map(g=>{tmpV.set(g[0]+ox,g[1]+oy,zf).project(camera);return [(tmpV.x+1)/2*W,(1-tmpV.y)/2*H];});
@@ -367,7 +408,7 @@ function createGestureInput({THREE, camera, fingers, getModel, getToy, soft, fee
       const blob=new Blob([JSON.stringify({...rec,stretchOn:!!getModel().stretching})],{type:'application/json'});
       const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='cuipi-record-'+Date.now()+'.json';
       document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
-      rec=null;recBtn.disabled=false;recBtn.textContent='录好了，已存到下载文件夹';setTimeout(()=>{if(!rec)recBtn.textContent='录一段';},4000);
+      rec=null;recBtn.disabled=false;recBtn.textContent='已导出';setTimeout(()=>{if(!rec)recBtn.textContent='记录手势';},4000);
     }
   }
 

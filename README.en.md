@@ -4,16 +4,7 @@
 
 [Open Nini Studio](https://blairlily2006-glitch.github.io/cuicui/) to make and squeeze a toy in your browser. Choose from 12 designs across desserts, fruit and animals, each with two variants. Color the parts, add decorations and brush on a wax shell.
 
-<p>
-  <img src="assets/thumbnails/tomato.png" width="80" alt="Cherry tomato">
-  <img src="assets/thumbnails/chocolate.png" width="80" alt="Pistachio chocolate">
-  <img src="assets/thumbnails/apple.png" width="80" alt="Red apple slices">
-  <img src="assets/thumbnails/egg.png" width="80" alt="Bursting egg">
-  <img src="assets/thumbnails/seal.png" width="80" alt="Seal milk candy">
-  <img src="assets/thumbnails/osmanthus.png" width="80" alt="Osmanthus wine">
-</p>
-
-The interface is in Chinese. Choose 「经典捏捏」 on the home screen to play the original six toys.
+The interface is in Chinese. [我的 DIY 作品](https://blairlily2006-glitch.github.io/cuicui/app/index.html#/collection) shows only your own creations in this browser on this site.
 
 ## Quick start
 
@@ -25,7 +16,7 @@ Start a local server as described below. Browsers may block JavaScript modules w
 
 Double-click **`start.bat`** in the project root. The game opens in your browser.
 
-- Choose 「开始制作」 to make a toy or 「经典捏捏」 to play a classic.
+- Choose 「开始制作」 to make a toy or 「我的 DIY 作品」 to open your collection.
 - Double-clicking `start.bat` again reopens the running game instead of starting a second server.
 - If port 8765 is taken, the launcher tries the next ports and prints the new address.
 - Close the launcher window to stop the server.
@@ -44,13 +35,11 @@ Then open <http://127.0.0.1:8765/>.
 
 - **Customize** individual parts, drag decorations onto the model, resize and rotate them, or undo and redo changes.
 - **Brush on wax** and rotate the toy to reach its sides and back. Cover 80% of the body to cure the shell. Extra strokes can add thickness or change color. Each area counts once.
-- **Save** a named toy before or during play. Open 「我的作品」 to view, edit, recoat, squeeze, export a PNG or delete a toy. Drafts and saved toys stay in this browser for this site. Local and hosted copies have separate storage. Clearing site data removes your work.
-- **Switch toys** with the menu in the top-right corner during play.
-- **Mouse / touch**: press and hold a toy to squeeze it. On touch devices, tap 「先用手指试试」 first.
-- **Red apple slices**: choose 1 to 5 slices at the bottom. Hold the left and right sides with two fingers and pull them apart slowly; with a stack, grab the edge of the bottom slice to stretch the whole stack. On a computer, hold **Shift** and drag one side with the mouse. Each slice keeps its stretched length and dents after release; 「重新叠放」 resets the stack.
-- **Webcam gestures**: click 「打开摄像头」 and allow camera access. Make a fist and open it to pick up the toy, aim your thumb where you want to squeeze, then close your hand slowly. For the apple, pick it up with both hands the same way and pull outwards.
+- **Save** a named toy before play or tap the heart during play. Open 「我的 DIY 作品」 to view, edit, recoat, squeeze, export a PNG or delete a toy. Your current finished but unsaved toy appears first. Save it before switching toys. Local and hosted copies have separate storage. Clearing site data removes your work.
+- **Mouse / touch**: press and hold a toy to squeeze it.
+- **Webcam gestures**: click the camera icon and allow access. Wait for tracking to load after the preview appears. Make a fist and open it to pick up the toy, aim your thumb where you want to squeeze, then close your hand slowly.
 
-Video frames are processed locally in your browser and never uploaded. Mouse and touch modes work offline. Gesture mode needs an internet connection to load MediaPipe from jsDelivr; the hand model itself is bundled.
+Video frames are processed locally in your browser and never uploaded. The runtime and model are bundled, so a local server works offline. Use HTTPS or a loopback address and grant camera access to both the browser and the site. Try a standalone browser if an embedded browser does not support camera access.
 
 ## Publish with GitHub Pages
 
@@ -88,14 +77,15 @@ Certificate files (`*.pem`) are excluded by `.gitignore`.
 │   ├── style.css
 │   ├── gesture-debug.html    Standalone hand-tracking diagnostics page
 │   ├── src/
-│   │   ├── main.js           Startup, toy selection, reset and main loop
+│   │   ├── main.js           Squeeze scene, reset and main loop
+│   │   ├── studio/           DIY designs, creation flow and collection
 │   │   ├── feedback.js       Sound and vibration feedback
 │   │   ├── framing.js        Camera framing
 │   │   ├── input/            Mouse, touch, keyboard and webcam gestures
 │   │   ├── physics/          Pressing, soft-body mesh, clay, wax shell and materials
-│   │   └── toys/             The six toys; catalog.js holds their settings
+│   │   └── toys/             Legacy models for standalone previews and tests
 │   ├── previews/             Standalone single-file model previews (apple, osmanthus)
-│   └── vendor/               Three.js and the hand landmark model, with licenses
+│   └── vendor/               Three.js, Lucide, MediaPipe and the hand landmark model
 ├── assets/                   Art and modeling sources (not loaded by the game)
 │   ├── thumbnails/           Toy thumbnails
 │   ├── apple/                Apple slice GLB and concept art
@@ -112,13 +102,13 @@ Certificate files (`*.pem`) are excluded by `.gitignore`.
 
 ### Changing toys
 
-Names, colors, backgrounds and hints live in [`app/src/toys/catalog.js`](app/src/toys/catalog.js). Each toy's shape, drawing and interaction are in the matching file or folder under `app/src/toys/`.
+See [`app/src/studio/models.js`](app/src/studio/models.js) for DIY designs and variants, and [`app/src/studio/studio.js`](app/src/studio/studio.js) for the creation flow and collection.
 
 To tune hand tracking, open [`app/gesture-debug.html`](app/gesture-debug.html) through the local server.
 
 ### Model previews
 
-- [`app/previews/osmanthus.html`](app/previews/osmanthus.html): the osmanthus preview, also embedded in the game. Generated by the modeling script; don't edit it by hand.
+- [`app/previews/osmanthus.html`](app/previews/osmanthus.html): standalone osmanthus preview. Generated by the modeling script; don't edit it by hand.
 - [`app/previews/apple-model.html`](app/previews/apple-model.html): a single-file apple preview you can download and open on its own.
 - [`app/src/toys/apple/preview.html`](app/src/toys/apple/preview.html): the development version of the apple preview. It loads the game's source files directly, so a refresh shows the current model and materials.
 
@@ -153,4 +143,5 @@ Released under the [MIT License](LICENSE). Third-party components in `app/vendor
 ## Third-party components
 
 - **Three.js r160 (0.160.0)** and RoomEnvironment, MIT License. [Bundled license](app/vendor/three-r160/LICENSE) · [Upstream](https://github.com/mrdoob/three.js/tree/r160)
-- **MediaPipe Tasks Vision 0.10.14**, loaded on demand from jsDelivr. The bundled Hand Landmarker model (float16, version 1) is licensed under Apache License 2.0. [Bundled license](app/vendor/hand-landmarker/LICENSE) · [Model card](https://huggingface.co/litert-community/MediaPipe-HandLandmarker-Full) · [MediaPipe license](https://github.com/google-ai-edge/mediapipe/blob/master/LICENSE)
+- **Lucide** icons. [Bundled license](app/vendor/lucide/LICENSE)
+- **MediaPipe Tasks Vision 0.10.14** and Hand Landmarker (float16, version 1) load from this site on demand under Apache License 2.0. [Runtime license](app/vendor/mediapipe-0.10.14/LICENSE) · [Model license](app/vendor/hand-landmarker/LICENSE) · [Model card](https://huggingface.co/litert-community/MediaPipe-HandLandmarker-Full)

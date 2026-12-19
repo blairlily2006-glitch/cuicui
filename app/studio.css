@@ -15,9 +15,7 @@ button{font:inherit;color:inherit}button:focus-visible,a:focus-visible,input:foc
 .headline p{font:600 19px/1.4 Fredoka,sans-serif;color:#cb7785;margin:11px 0 0}
 #showcase{position:relative;width:min(1100px,100%);height:clamp(275px,51svh,485px);margin:auto}
 #showcase canvas{position:absolute;width:100%;height:100%;inset:0;display:block}
-.launch{display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:center}
-.classic{color:var(--green);font-weight:600;text-decoration:none;padding:12px;margin:12px 0 20px}
-.classic:hover,.return:hover{text-decoration:underline}
+.launch{display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:center;margin-bottom:50px}
 .cta,.plain{min-height:48px;border:0;border-radius:40px;padding:0 25px;cursor:pointer;display:inline-flex;gap:9px;align-items:center;justify-content:center;transition:transform .2s,box-shadow .2s}
 .cta{background:var(--green);color:white;box-shadow:0 7px 0 #173b2a,0 12px 26px #244d3830;font-weight:700}
 .cta:hover{transform:translateY(-2px);box-shadow:0 9px 0 #173b2a,0 17px 28px #244d3830}
@@ -90,11 +88,6 @@ button{font:inherit;color:inherit}button:focus-visible,a:focus-visible,input:foc
 #notice{position:fixed;z-index:20;bottom:20px;left:50%;transform:translateX(-50%);padding:10px 18px;border-radius:24px;background:var(--green);color:white;box-shadow:0 6px 24px #244d3828}
 #notice{pointer-events:none}
 #notice:empty{display:none}
-#app .return{pointer-events:auto;display:inline-flex;align-items:center;min-height:36px;text-decoration:none;color:var(--green);font-weight:700}
-#app .brand{max-width:25%}
-#toyName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#app:not(.camera-on) #skelBtn{display:none}
-.start{max-height:calc(100svh - 24px);overflow:auto}
 @media(max-width:700px){
  .mast{height:62px;flex-basis:62px;padding:0 17px}
  .hero{min-height:calc(100svh - 62px)}
@@ -128,7 +121,9 @@ button{font:inherit;color:inherit}button:focus-visible,a:focus-visible,input:foc
 @media(max-width:360px){
  .headline h1{font-size:44px}
  .steps span:not(.active) b{display:none}
- .btns :is(button,select){padding:0 7px;font-size:12px}
+ .mast{padding:0 10px}
+ .wordmark,.collection{gap:5px;font-size:13px}
+ .collection{padding:8px 10px}
 }
 @media(max-height:500px) and (min-width:701px){
  .mast{height:48px;flex-basis:48px}

@@ -1,6 +1,6 @@
 'use strict';
 
-function createToyFeedback(fingers, onMute) {
+function createToyFeedback(fingers) {
   const $ = (selector) => document.querySelector(selector);
   const rand = (min,max) => min + Math.random()*(max-min);
   const clamp = (value,min,max) => Math.max(min,Math.min(max,value));
@@ -123,7 +123,7 @@ function createToyFeedback(fingers, onMute) {
   const audioReady=()=>actx&&actx.state==='running';
   function renderSound(){
     const wake=soundOn&&!audioReady();
-    soundBtn.textContent=!soundOn?'声音 关':(wake?'点我开声音':'声音 开');
+    soundBtn.setAttribute('aria-label',!soundOn||wake?'打开声音':'关闭声音');
     soundBtn.classList.toggle('wake',wake);
     soundBtn.setAttribute('aria-pressed',soundOn?'true':'false');
   }
@@ -144,13 +144,12 @@ function createToyFeedback(fingers, onMute) {
     if(soundOn&&!audioReady()){unlockAudio();return;}
     soundOn=!soundOn;try{localStorage.setItem('cuipi-sound',soundOn?'on':'off');}catch(e){}
     if(soundOn)unlockAudio();
-    else onMute();
     if(master)master.gain.value=soundOn?0.9:0;renderSound();
   });
   renderSound();
   // 震动开关：只在能震的手机上出现，记在这个浏览器里
   const hapBtn=$('#hapBtn');
-  function renderHap(){hapBtn.textContent=hapOn?'震动 开':'震动 关';hapBtn.setAttribute('aria-pressed',String(hapOn));}
+  function renderHap(){hapBtn.setAttribute('aria-label',hapOn?'关闭震动':'打开震动');hapBtn.setAttribute('aria-pressed',String(hapOn));}
   if(isCoarse&&canVibrate){hapBtn.hidden=false;renderHap();}
   hapBtn.addEventListener('click',()=>{
     hapOn=!hapOn;try{localStorage.setItem('cuipi-hap',hapOn?'on':'off');}catch(e){}

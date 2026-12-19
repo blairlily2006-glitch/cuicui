@@ -19,6 +19,11 @@ module.exports = async function createSoftGame() {
   };
   const document = {createElement: () => ({getContext: () => paint})};
   const scripts = Array.from(read('index.html').matchAll(/<script src="(src\/[^"]+)"/g), match => read(match[1]));
+  // Historical physics cases still exercise these meshes outside the DIY app.
+  for (const file of ['tomato','chocolate/mold','chocolate/topping','apple/clay-grain',
+    'apple/model','apple/pull','apple/stack','seal','catalog']) {
+    scripts.push(read(`src/toys/${file}.js`));
+  }
   const models = read('src/studio/models.js').replace("import * as T from 'three';","").replaceAll('export ','');
   const {createSoftBody, createToyCatalog, createPressContact, AppleStack, studio} = Function('document','matchMedia',
     scripts.join('\n') + `\nfunction studio(T){${models}

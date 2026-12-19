@@ -4,16 +4,7 @@
 
 [在线打开 Nini Studio 捏捏研究所](https://blairlily2006-glitch.github.io/cuicui/)。从甜品、水果、动物三类共 12 款造型中挑一款，每款有两种变体。亲手配色、摆装饰、裹蜡，再捏碎自己做的脆皮。
 
-<p>
-  <img src="assets/thumbnails/tomato.png" width="80" alt="袋装小番茄">
-  <img src="assets/thumbnails/chocolate.png" width="80" alt="开心果脆巧">
-  <img src="assets/thumbnails/apple.png" width="80" alt="红苹果切片">
-  <img src="assets/thumbnails/egg.png" width="80" alt="爆浆鸡蛋">
-  <img src="assets/thumbnails/seal.png" width="80" alt="小海豹奶糖">
-  <img src="assets/thumbnails/osmanthus.png" width="80" alt="桂花酿">
-</p>
-
-首页的「经典捏捏」保留了袋装小番茄、开心果脆巧、红苹果切片、爆浆鸡蛋、小海豹奶糖和桂花酿六款。
+[我的 DIY 作品](https://blairlily2006-glitch.github.io/cuicui/app/index.html#/collection) 只展示你在当前浏览器、当前站点制作的作品。
 
 ## 快速开始
 
@@ -25,7 +16,7 @@
 
 双击根目录的 **`start.bat`**，浏览器会自动打开游戏。
 
-- 选「开始制作」进入工作台，或选「经典捏捏」直接玩。
+- 选「开始制作」进入工作台，或从「我的 DIY 作品」打开自己的作品。
 - 再次双击 `start.bat` 会重新打开正在运行的游戏，不会重复启动。
 - 默认端口 8765 被占用时，会自动换一个端口，启动窗口里会显示新地址。
 - 关闭那个黑色的启动窗口，游戏服务就停止了。
@@ -44,13 +35,11 @@ python3 -m http.server 8765 --bind 127.0.0.1 --directory app
 
 - **制作**。选款后按部位配色，添加装饰并拖到模型上，可以调整大小、旋转、撤销和重做。
 - **裹蜡**。在模型上涂抹，转到背面和侧面继续画。覆盖主体表面积的 80% 后就能凝固。重复涂抹可以加厚或改色，面积只计一次。
-- **收藏**。完成后可以取名、保存或直接捏压。「我的作品」支持查看、再编辑、重新裹蜡、捏压、导出 PNG 和删除。草稿和收藏保存在当前浏览器的当前站点，清除站点数据会丢失作品。本地和线上各自保存。
-- **换款式**。进入捏压后用右上角的菜单切换。
-- **鼠标 / 触屏**：按住捏捏就会往下压。触屏设备点「先用手指试试」后直接按。
-- **红苹果切片**：底部可以切换 1 至 5 片。用两根手指按住左右两侧，慢慢往外拉；叠了好几片时，抓住底片露出的边缘可以把整叠一起拉长。电脑上按住 **Shift**，用鼠标把一侧往外拖。松手后每一片都会保留拉开的长度和捏痕，点「重新叠放」复原。
-- **摄像头手势**：点「打开摄像头」并允许访问。先握拳再张开，把捏捏拿起来；拇指对准想捏的位置，再慢慢握紧。苹果要两只手各自握拳再张开拿起，然后往两边拉。
+- **保存与切换**。完成后可以取名、保存或直接捏压。捏压时点爱心保存。打开「我的 DIY 作品」可查看、编辑、重新裹蜡、捏压、导出 PNG 或删除。当前已完成但尚未保存的作品会排在最前面，切换前请先保存。清除站点数据会丢失作品，本地和线上各自保存。
+- **鼠标 / 触屏**：直接按住捏捏就会往下压。
+- **摄像头手势**：点顶部摄像头图标并允许访问。看到预览后，等手势识别加载完成。先握拳再张开，把捏捏拿起来；拇指对准想捏的位置，再慢慢握紧。
 
-摄像头画面只在你自己的浏览器里处理，不会上传。鼠标和触屏模式可以完全离线使用；手势模式需要联网，从 jsDelivr 加载 MediaPipe 识别程序（识别模型已经放在项目里）。
+摄像头画面只在浏览器里处理，不会上传。识别程序和模型随项目提供，本地服务无需连接外网。请使用 HTTPS 或本机回环地址，允许浏览器和该站点访问摄像头。若内置浏览器不支持摄像头，请用独立浏览器打开。
 
 ## 发布到网上（GitHub Pages）
 
@@ -88,14 +77,15 @@ python3 -m http.server 8765 --bind 127.0.0.1 --directory app
 │   ├── style.css
 │   ├── gesture-debug.html    手势识别诊断页，可单独打开
 │   ├── src/
-│   │   ├── main.js           启动、选款、重置与主循环
+│   │   ├── main.js           捏压场景、重置与主循环
+│   │   ├── studio/           DIY 造型、制作流程和作品库
 │   │   ├── feedback.js       声音与震动反馈
 │   │   ├── framing.js        镜头取景
 │   │   ├── input/            鼠标、触屏、键盘与摄像头手势
 │   │   ├── physics/          按压、软体网格、黏土、蜡壳与材质
-│   │   └── toys/             六款玩具；catalog.js 是款式配置
+│   │   └── toys/             旧版模型，仅供独立预览和回归测试
 │   ├── previews/             苹果与桂花酿的独立模型预览（单文件，可直接下载打开）
-│   └── vendor/               Three.js 与手部识别模型（含各自许可证）
+│   └── vendor/               Three.js、Lucide、MediaPipe 和手部识别模型
 ├── assets/                   美术与建模素材（游戏运行时不读取这个目录）
 │   ├── thumbnails/           六款玩具的缩略图
 │   ├── apple/                红苹果切片的 GLB 模型和美术参考
@@ -112,13 +102,13 @@ python3 -m http.server 8765 --bind 127.0.0.1 --directory app
 
 ### 修改款式
 
-改名称、配色、背景或玩法提示，从 [`app/src/toys/catalog.js`](app/src/toys/catalog.js) 入手。单款的形状、绘制和交互在 `app/src/toys/` 下同名的文件或子目录里。
+DIY 造型与变体见 [`app/src/studio/models.js`](app/src/studio/models.js)，制作流程与作品库见 [`app/src/studio/studio.js`](app/src/studio/studio.js)。
 
 调手势识别时可以单独打开 [`app/gesture-debug.html`](app/gesture-debug.html)（同样需要通过本地服务打开）。
 
 ### 模型预览
 
-- [`app/previews/osmanthus.html`](app/previews/osmanthus.html)：桂花酿预览，游戏里的桂花酿也直接用这个文件。由建模脚本生成，不要手动改。
+- [`app/previews/osmanthus.html`](app/previews/osmanthus.html)：桂花酿独立预览。由建模脚本生成，不要手动改。
 - [`app/previews/apple-model.html`](app/previews/apple-model.html)：苹果模型的单文件预览，可单独下载。
 - [`app/src/toys/apple/preview.html`](app/src/toys/apple/preview.html)：苹果预览的开发版，直接引用游戏源码，改完刷新就能看到当前模型和材质。
 
@@ -153,4 +143,5 @@ python3 assets/osmanthus/modeling/build.py
 ## 第三方组件
 
 - **Three.js r160（0.160.0）** 及 RoomEnvironment，MIT 许可证。[随附许可](app/vendor/three-r160/LICENSE) · [上游版本](https://github.com/mrdoob/three.js/tree/r160)
-- **MediaPipe Tasks Vision 0.10.14**，运行时从 jsDelivr 按需加载。随附的 Hand Landmarker 模型（float16 第 1 版）使用 Apache License 2.0。[随附许可](app/vendor/hand-landmarker/LICENSE) · [官方模型说明](https://huggingface.co/litert-community/MediaPipe-HandLandmarker-Full) · [MediaPipe 项目许可](https://github.com/google-ai-edge/mediapipe/blob/master/LICENSE)
+- **Lucide** 图标。[随附许可](app/vendor/lucide/LICENSE)
+- **MediaPipe Tasks Vision 0.10.14** 与 Hand Landmarker 模型（float16 第 1 版）按需从本站加载，使用 Apache License 2.0。[运行库许可](app/vendor/mediapipe-0.10.14/LICENSE) · [模型许可](app/vendor/hand-landmarker/LICENSE) · [官方模型说明](https://huggingface.co/litert-community/MediaPipe-HandLandmarker-Full)

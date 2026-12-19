@@ -24,8 +24,8 @@ button.tool{border:0;background:transparent}
 .tool .icon,#myWorks .icon{width:21px;height:21px}
 .tool:disabled,.camera button:disabled{opacity:.55;cursor:wait}
 #saveGame{color:#bd4566;background:#ffedf0}
-#soundBtn .icon{--i:url(vendor/lucide/icons/volume-2.svg)}
-#soundBtn[aria-pressed=false] .icon{--i:url(vendor/lucide/icons/volume-x.svg)}
+#soundBtn .icon{--i:var(--icon-volume-2)}
+#soundBtn[aria-pressed=false] .icon{--i:var(--icon-volume-x)}
 :is(#soundBtn,#hapBtn)[aria-pressed=false]{color:#887d76}
 #camBtn[aria-pressed=true],#skelBtn[aria-pressed=true]{background:var(--mint);color:#185939}
 #myWorks{height:48px;gap:8px;padding:0 19px;background:var(--green);color:white;font-weight:600;text-decoration:none;white-space:nowrap}

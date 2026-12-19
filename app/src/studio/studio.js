@@ -68,11 +68,11 @@ function openGuide(){
 }
 const steps=['category','shape','color','decorate','wax','complete'];
 const labels=['种类','造型','配色','装饰','裹蜡','完成'];
-const icon=name=>`<i class="icon" style="--i:url(vendor/lucide/icons/${name}.svg)"></i>`;
+const icon=name=>`<i class="icon" style="--i:var(--icon-${name})"></i>`;
 const iconNode=name=>{
   const node=document.createElement('i');
   node.className='icon';
-  node.style.setProperty('--i',`url(vendor/lucide/icons/${name}.svg)`);
+  node.style.setProperty('--i',`var(--icon-${name})`);
   return node;
 };
 const button=(id,label,cls='')=>`<button id="${id}" class="${cls}">${label}</button>`;

@@ -124,6 +124,7 @@ function createPointerInput({THREE, camera, canvas, fingers, getModel, soft, fee
     }
     try{canvas.setPointerCapture(e.pointerId);}catch(err){}
     fingers.set(e.pointerId,f);
+    window.niniInputHint?.('press');
     if (f.touch) pairTouches();
   });
   canvas.addEventListener('pointermove',e=>{const f=fingers.get(e.pointerId);if(f)setNDC(f,e);});

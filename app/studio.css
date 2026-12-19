@@ -158,3 +158,67 @@ button{font:inherit;color:inherit}button:focus-visible,a:focus-visible,input:foc
  .model{position:sticky;top:0;align-self:start}
 }
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* One contextual prompt, outside the drawing and pointer surfaces. */
+#coach{display:flex;align-items:center;justify-content:center;gap:8px;color:var(--green);font:500 14px/1.4 "Microsoft YaHei",sans-serif}
+#coach button{background:none;color:#796257;border:0;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:4px;white-space:nowrap;font-size:13px}
+h1:has(>#coach){position:relative}
+h1>#coach{position:absolute;top:100%;left:0;right:0}
+#app>#coach{position:absolute;bottom:max(16px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:max-content;max-width:94%;background:var(--cream);border-radius:16px;padding:5px 12px}
+#camera>#coach{font-size:13px;padding:4px 2px 0}
+
+@media(max-width:700px),(pointer:coarse) and (max-height:500px) and (max-width:960px){
+ #studio:has(.steps) .mast{height:52px;flex-basis:52px}
+ .making .steps{margin-top:5px;gap:3px;width:calc(100% - 24px)}
+ .making .flow>h1{margin:8px 0;font-size:22px}
+ .making h1>#coach{position:static;font-size:13px;margin-top:2px;min-height:26px}
+ .making .bench{gap:10px}
+ .making #stage{height:clamp(272px,40svh,374px);min-height:0}
+ .making #stage canvas{transform:scale(1.1)}
+ .making .tools{gap:10px;padding:4px}
+ .making .tools h2{margin:0}
+ .making .row{gap:6px}
+ .making .spins{margin-top:-3px}
+ .making .actions{margin-top:16px}
+ .flow:has(.waxswatches){margin-bottom:0;padding-bottom:calc(92px + env(safe-area-inset-bottom))}
+ .flow:has(.waxswatches) .actions{
+   position:fixed;z-index:10;inset:auto 0 0;margin:0;background:var(--cream);
+   padding:10px max(16px,env(safe-area-inset-right)) calc(15px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
+   box-shadow:0 -3px 15px #6544280d;border-top:1px solid #e5d9ce
+ }
+ .flow:has(.waxswatches) .actions button{min-height:46px;padding:0 16px;font-size:14px;white-space:nowrap}
+ body:has(.waxswatches) #notice{bottom:calc(82px + env(safe-area-inset-bottom))}
+ .making .tools:has(.waxswatches){
+   display:grid;align-items:center;grid-template-columns:minmax(0,1.28fr) minmax(0,1fr);
+   grid-template-areas:"color brush" "swatches sizes" "thickness gloss" "coverage history";
+   gap:9px 14px
+ }
+ .waxswatches{grid-area:swatches;flex-wrap:nowrap;justify-content:space-between;gap:0}
+ .waxswatches button{width:min(17%,35px);height:auto;padding:0}
+ .waxswatches+h2{grid-area:brush}
+ .waxswatches+h2+.row{grid-area:sizes;flex-wrap:nowrap}
+ .tools:has(.waxswatches) .row button:not(.cta,.plain){padding:0;flex:1;min-width:0}
+ .tools:has(.waxswatches) .range{grid-template-columns:auto minmax(0,1fr);font-size:14px;gap:6px}
+ .tools:has(.waxswatches) .range input{min-width:0;margin:0;height:36px}
+ .tools:has(.waxswatches) .coverage{grid-area:coverage;gap:4px;font-size:13px}
+ .coverage b{font-size:17px}
+ .coverage+.row{grid-area:history;justify-self:end;width:min(100%,104px)}
+}
+@media(max-width:374px){
+ .making h1>#coach{min-height:37px}
+ .making .tools:has(.waxswatches){column-gap:10px;padding-inline:0}
+ .tools:has(.waxswatches) .coverage{grid-column:1/-1;margin-right:96px}
+ .coverage+.row{width:88px}
+ .making .steps span{gap:1px}
+}
+@media(pointer:coarse) and (orientation:landscape) and (max-height:500px) and (max-width:960px){
+ .making .flow:has(.waxswatches){width:calc(100% - 32px - env(safe-area-inset-left) - env(safe-area-inset-right));padding-bottom:calc(66px + env(safe-area-inset-bottom));margin-top:0}
+ .flow:has(.waxswatches)>h1{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:2px 14px;font-size:18px;margin:4px 0}
+ .flow:has(.waxswatches) .bench{grid-template-columns:minmax(0,1fr) minmax(310px,1.05fr);gap:12px;align-items:start}
+ .flow:has(.waxswatches) .model{position:sticky;top:0}
+ .flow:has(.waxswatches) .spins{flex-wrap:nowrap;gap:4px}
+ .flow:has(.waxswatches) .spins button{padding:0 7px;white-space:nowrap}
+ .flow:has(.waxswatches) #stage{height:clamp(194px,calc(100svh - 119px - env(safe-area-inset-bottom)),320px)}
+ .flow:has(.waxswatches) .actions{padding-block:6px calc(10px + env(safe-area-inset-bottom))}
+ .flow:has(.waxswatches) .actions button{min-height:42px}
+}

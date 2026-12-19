@@ -115,16 +115,26 @@ test('only filled toys burst on a deep press, stain the surface and reset cleanl
     assert.equal(toy.juice?.color??null,expected);
     model.select(toy);model.reset();
     const stain=scene.children.find(m=>m.geometry?.hasAttribute('juice')).geometry.attributes.juice.array;
+    const syrup=scene.getObjectByName('studio-filling');
+    assert.equal(syrup.visible,false);
+    let firstArea=0;
     const ray=new THREE.Raycaster(new THREE.Vector3(0,0,5),new THREE.Vector3(0,0,-1));
     const f=Object.assign(createPressContact(THREE),{pid:1,sx:0,sy:0,hold:0,boost:0});
     assert.ok(model.beginPointer(f,ray));fingers.set(1,f);
     for(let i=0;i<39;i++){
       model.advancePointer(f,ray.ray,1/30);model.advance(1/30);
       if(i===12)assert.ok(!stain.some(Boolean));
+      if(syrup.visible&&!firstArea)firstArea=stain.filter(v=>v>.12).length;
     }
     fingers.clear();model.advance(1/30);
     assert.equal(stain.some(Boolean),!!expected);
+    assert.equal(syrup.visible,!!expected);
+    if(expected){
+      assert.equal(syrup.material.uniforms.tint.value.getHexString(),expected.slice(1));
+      assert.ok(firstArea>0&&stain.filter(v=>v>.12).length>firstArea);
+    }
     model.reset();
+    assert.equal(syrup.visible,false);
     assert.ok(!stain.some(Boolean));
   }
 });

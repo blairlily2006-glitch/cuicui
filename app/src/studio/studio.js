@@ -1,7 +1,7 @@
 import {categories,catalog,ids,members,squishy,physicsReady,fillingColor} from './catalog.js';
 
 let T,align,anchor,makeToy,waxColors,waxLayer,waxFinish,clear,showcase,editor,draw;
-let engine,gameScripts;
+let engine,gameScripts,handsStarted=false;
 const mobile=matchMedia('(pointer: coarse), (max-width: 760px)').matches;
 function canPrefetch(){
   const net=navigator.connection;
@@ -45,9 +45,44 @@ const guideSteps=[
   ['翻个面，裹上脆皮','在表面滑动刷蜡，点「背面」翻转，用左右箭头补齐侧面。覆盖达到 80% 后就能凝固。'],
   ['捏一捏，听听脆响','保存后点「开始捏压」。按住捏扁，松手保留形状，点回转箭头复原。用摄像头时，先握拳再张开手掌，拿起后再握拳捏压。']
 ];
-const guideKey='nini-guide-v1';
-let seenGuide=false;
-try{seenGuide=localStorage.getItem(guideKey)==='1';}catch{}
+const coach=document.createElement('aside');
+coach.id='coach';
+coach.innerHTML='<span role="status"></span><button type="button" aria-label="跳过本步提示">跳过</button>';
+const learned=new Set();
+try{
+  for(const key of JSON.parse(localStorage.getItem('nini-steps')||'[]'))learned.add(key);
+}catch{}
+let currentHint,gestureTimer;
+function finishHint(key){
+  if(!key||learned.has(key))return;
+  learned.add(key);
+  try{localStorage.setItem('nini-steps',JSON.stringify([...learned]));}catch{}
+  if(key===currentHint)coach.remove();
+}
+coach.lastElementChild.onclick=()=>finishHint(currentHint);
+function hint(text,key=step){
+  if(learned.has(key))return;
+  currentHint=key;
+  const host=key==='gesture'?$('#camera'):key==='press'?$('#app'):$('.flow>h1');
+  if(!host)return;
+  coach.dataset.topic=key;
+  if(coach.firstElementChild.textContent!==text)coach.firstElementChild.textContent=text;
+  if(coach.parentNode!==host)host.append(coach);
+}
+window.niniInputHint=state=>{
+  if(state==='press'){finishHint('press');return;}
+  clearTimeout(gestureTimer);
+  coach.remove();
+  if(state==='off')return;
+  hint({
+    frame:'让整只手出现在镜头里。',
+    fist:'手已入镜，握拳停一下。',
+    open:'现在张开手掌，拿起捏捏。',
+    squeeze:'拿稳了！手停住，再握拳捏压。',
+    release:'捏到了！松开手，形状会保留。'
+  }[state],'gesture');
+  if(state==='release')gestureTimer=setTimeout(()=>finishHint('gesture'),2600);
+};
 function openGuide(){
   let index=0;
   function display(){
@@ -63,8 +98,6 @@ function openGuide(){
   $('#skipGuide').onclick=()=>guide.close();
   display();
   guide.showModal();
-  seenGuide=true;
-  try{localStorage.setItem(guideKey,'1');}catch{}
 }
 const steps=['category','shape','color','decorate','wax','complete'];
 const labels=['种类','造型','配色','装饰','裹蜡','完成'];
@@ -160,6 +193,7 @@ function thumbnail(id,variant=0){
 }
 function chooseCategory(){
   heading('今天想做哪一类？');
+  hint('点选喜欢的种类，看看有哪些造型。');
   $('#content').innerHTML=`<div class="shelves">${categories.map((name,i)=>`
     <button data-category="${i}"><strong>${name}</strong><span>${members(i).map(id=>thumbnail(id)).join('')}</span>${icon('chevron-right')}</button>`).join('')}</div>`;
   bind('category',n=>{
@@ -190,6 +224,7 @@ function chooseShape(){
     }
   });
   $('#next').disabled=!work||work.variant===null||work.variant===undefined;
+  hint(!work?'先选一个造型。':$('#next').disabled?'在造型下方选一个款式。':'款式选好了，点「下一步」去配色。');
   $('#next').onclick=()=>go('color');
 }
 function bench(title,tools){
@@ -203,7 +238,7 @@ function show(){
   const view=editor($('#stage'),work,yaw);
   // Suppress browser flings after a stroke so the next tap reaches the controls.
   if(step==='decorate'||step==='wax')view.canvas.ontouchstart=e=>e.preventDefault();
-  function turn(a){yaw=a;view.mesh.rotation.y=a;draw();}
+  function turn(a){yaw=a;view.mesh.rotation.y=a;draw();view.onTurn?.();}
   $('#left').onclick=()=>turn(yaw-Math.PI/4);
   $('#right').onclick=()=>turn(yaw+Math.PI/4);
   $('#front').onclick=()=>turn(0);
@@ -219,6 +254,7 @@ function color(part=0){
       <input type="color" id="fillingColor" aria-label="内馅颜色" title="内馅颜色" value="#ff5070"></div>
     ${button('default',icon('rotate-ccw')+'恢复配色','plain')}`);
   const picker=$('.custom input'),filled=$('#filled'),filling=$('#fillingColor');
+  hint('选部位再点色板。想捏出流心？勾选「爆浆内馅」。');
   function changed(){
     work.colored=work.decorated=work.cured=false;
     persist();
@@ -235,6 +271,7 @@ function color(part=0){
       if(!fillingColor(work))work.filling=filling.value;
     }else work.filling=null;
     changed();syncFilling();
+    hint(filled.checked?'点内馅旁的色块，选流心颜色。':'不加内馅也可以，点「下一步」去装饰。');
   };
   filling.oninput=()=>{work.filling=filling.value;changed();};
   function paint(c){
@@ -302,6 +339,7 @@ function charmIcon(kind){
 function decorate(){
   selected=Math.max(0,Math.min(selected,work.decorations.length-1));
   bench('摆上可爱的装饰',options());
+  hint(work.decorations.length?'拖动装饰调整位置，再调大小和角度。':'点选装饰贴上去，也可以直接开始裹蜡。');
   const view=show();
   historyButtons();
   for(const id of ['size','angle','remove','resetdecor'])$('#'+id).disabled=!work.decorations.length;
@@ -420,6 +458,15 @@ function wax(){
     <div class="coverage"><span>表面覆盖 · 凝固目标 ${requiredCoverage*100}%</span><b id="percent">0%</b><div><i id="bar"></i></div></div>
     <div class="row">${button('undo',icon('undo-2'))}${button('redo',icon('redo-2'))}</div>`);
   const view=show(),geo=view.mesh.geometry;
+  function waxHint(){
+    const ratio=covered/total;
+    hint(!$('#next').disabled?'覆盖达标！点「凝固蜡层」定型。':
+      !covered?'按住捏捏来回涂蜡，选大刷子铺得更快。':
+      ratio<.30?'沿着边缘继续刷，把这一面涂满。':
+      ratio<.57&&Math.cos(yaw)>.8?'点「背面」翻转，再刷另一面。':
+      ratio<.57?'刷满背面，别漏掉边缘。':'用左右箭头转到侧面，补刷到 80%。');
+  }
+  view.onTurn=waxHint;
   historyButtons();
   $('#thickness').oninput=e=>{layer.thickness=+e.target.value;persist();};
   $('#gloss').oninput=e=>{layer.gloss=+e.target.value;invalidate();persist();waxOverlay(view,layer,true);};
@@ -449,6 +496,7 @@ function wax(){
     const percent=Math.floor(ratio*100);
     $('#percent').textContent=percent+'%';$('#bar').style.width=percent+'%';
     $('#next').disabled=ratio<requiredCoverage&&!work.cured;
+    waxHint();
     waxOverlay(view,layer,!work.cured);
   }
   let previous=null,painting=null,changed=false;
@@ -553,6 +601,7 @@ function complete(){
     <div class="row">${button('save','保存作品','cta')}${button('reedit',icon('pencil')+'再编辑一次','plain')}</div>
     ${button('play','开始捏压 '+icon('arrow-right'),'cta')}`);
   const title=$('#workname');
+  hint('起名后点「保存作品」，再点「开始捏压」。');
   const view=show();
   waxOverlay(view,work.wax);
   title.oninput=()=>{work.title=title.value.trim();persist();};
@@ -666,9 +715,19 @@ async function route(){
   if(url.hash==='#/classic')url.hash='#/';
   if(url.href!==location.href)history.replaceState(null,'',url);
   const hash=location.hash;
+  if(step&&hash===path(steps[steps.indexOf(step)+1]))finishHint(step);
+  if(step==='complete'&&hash==='#/squish')finishHint(step);
+  coach.remove();
   step=steps.find(s=>hash===path(s));
   window.scrollTo(0,0);
   $('#app').hidden=true;$('#studio').hidden=false;
+  if(!handsStarted&&canPrefetch()&&(step||hash==='#/collection'||hash==='#/squish')){
+    handsStarted=true;
+    if(window.preloadHandTracker)window.preloadHandTracker();
+    else $('script[src="src/input/hand-tracking.js"]').addEventListener('load',()=>{
+      if(canPrefetch())window.preloadHandTracker?.();
+    },{once:true});
+  }
   if(hash==='#/collection'){page.classList.add('making');collection();return;}
   const play=hash==='#/squish'&&limit()==='complete';
   if((hash==='#/squish'&&!play)||steps.indexOf(step)>steps.indexOf(limit())){
@@ -679,7 +738,6 @@ async function route(){
   if(!play&&!step)return home();
   if(step==='category'||step==='shape'){
     render();
-    if(step==='category'&&!seenGuide&&guide?.showModal)openGuide();
     if(canPrefetch()&&(!mobile||step==='shape'))loadEditor().catch(()=>{});
     return;
   }
@@ -692,14 +750,13 @@ async function route(){
       $('#studio').hidden=true;$('#app').hidden=false;
       game??=window.startSqueezeGame(T,RoomEnvironment,makeToy);
       game.resume(structuredClone(work));
-      requestAnimationFrame(()=>{if(visit===navigation&&canPrefetch())window.preloadHandTracker?.();});
+      hint(fillingColor(work)?'按住捏捏挤出流心，松手保留形状。':'按住捏扁，松手定型。点回转箭头复原。','press');
+      if(canPrefetch())window.preloadHandTracker?.();
     }else{
       await loadEditor();
       if(visit!==navigation)return;
       render();
-      if(canPrefetch())loadGame().then(()=>{
-        if(visit===navigation&&canPrefetch())window.preloadHandTracker?.();
-      }).catch(()=>{});
+      if(canPrefetch())loadGame().catch(()=>{});
     }
   }catch(error){
     if(visit!==navigation)return;

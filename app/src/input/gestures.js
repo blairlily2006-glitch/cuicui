@@ -98,19 +98,37 @@ function createGestureInput({THREE, camera, fingers, getModel, getToy, soft, fee
       default:return '无法连接摄像头，请检查设备或换用 Chrome、Edge 重试。';
     }
   }
+  let handHint='',slowTimer;
+  function showHandHint(state){
+    if(state===handHint)return;
+    handHint=state;
+    window.niniInputHint?.(state);
+  }
+  function guideHands(){
+    const {R,L}=HANDS;
+    const held=h=>h.on&&h.st==='hold';
+    if(handHint==='release')return;
+    if(held(R)||held(L)){
+      showHandHint(R.thumb?.on||L.thumb?.on?'release':'squeeze');
+    }else if(R.armFist||L.armFist)showHandHint('open');
+    else showHandHint(R.on||L.on?'fist':'frame');
+  }
   async function startCam(){
     if(!window.isSecureContext)return cameraError('当前网址不支持摄像头，请使用 HTTPS 或本机 localhost 打开。');
     const policy=document.permissionsPolicy||document.featurePolicy;
     if(!navigator.mediaDevices?.getUserMedia||policy?.allowsFeature?.('camera')===false)
       return cameraError('当前浏览器或嵌入页面不允许使用摄像头。请用 Chrome 或 Edge 直接打开此网址。');
     const request=++cameraRequest;
+    showHandHint('off');
     go.hidden=cb.disabled=true;
     panel.hidden=$('#start').hidden=false;
     $('#mouseBtn').textContent='取消';
     // Avoid holding a live video track through a slow first download.
     loading=new AbortController();
     const stalled=()=>cameraError('手势识别加载超时，请检查网络后重试。');
-    let assets;
+    let assets,progress=0,slow=false;
+    const report=()=>say(`正在加载手势识别 ${progress}%${slow?'，可以先用手指或鼠标捏。':''}`);
+    slowTimer=setTimeout(()=>{slow=true;report();},8000);
     try{
       assets=await waitForHandAssets({
         signal:loading.signal,
@@ -118,7 +136,7 @@ function createGestureInput({THREE, camera, fingers, getModel, getToy, soft, fee
           if(request!==cameraRequest)return;
           clearTimeout(timeout);
           timeout=setTimeout(stalled,90000);
-          say(`正在加载手势识别 ${percent}%`);
+          progress=percent;report();
         }
       });
       if(request!==cameraRequest)return;
@@ -128,6 +146,7 @@ function createGestureInput({THREE, camera, fingers, getModel, getToy, soft, fee
       console.warn('手势资源加载失败',e);
       return cameraError('手势资源加载失败，请检查网络后重试。');
     }
+    clearTimeout(slowTimer);
     say('正在请求摄像头权限…');
     try{
       const input=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:mobile?640:1280},height:{ideal:mobile?480:720},frameRate:{ideal:mobile?24:30}},audio:false});
@@ -170,6 +189,8 @@ function createGestureInput({THREE, camera, fingers, getModel, getToy, soft, fee
     $('.cam-tools').hidden=false;fitOverlay();fitPreview();syncCamClasses();
   }
   function stopCam(){
+    clearTimeout(slowTimer);
+    showHandHint('off');
     cameraRequest++;
     clearTimeout(timeout);
     loading?.abort();loading=null;
@@ -447,7 +468,7 @@ function createGestureInput({THREE, camera, fingers, getModel, getToy, soft, fee
   return {
     get active(){return camOn;}, reset, stopCam,
     resize(){if(camOn){fitOverlay();fitPreview();}},
-    update(dt){detectHands();if(camOn){updateHands(dt);updateStretch();}recordFrame();},
+    update(dt){detectHands();if(camOn){updateHands(dt);updateStretch();guideHands();}recordFrame();},
     draw(){if(camOn)drawOverlay();}
   };
 }

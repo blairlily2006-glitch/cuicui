@@ -19,7 +19,8 @@ async function handAsset(cache, url, size, signal, progress, compressed=false) {
     const abort = ()=>request.abort();
     if (signal.aborted) abort();
     signal.addEventListener('abort',abort,{once:true});
-    let timer = setTimeout(abort,20000);
+    const idleMs = compressed && !attempt ? 4500 : 20000;
+    let timer = setTimeout(abort,idleMs);
     try {
       const response = await fetch(url, {signal:request.signal, cache:attempt ? 'reload' : 'default'});
       if (!response.ok) throw Error(`Hand tracking asset: HTTP ${response.status}`);
@@ -31,7 +32,7 @@ async function handAsset(cache, url, size, signal, progress, compressed=false) {
         const {done, value} = await reader.read();
         if (done) break;
         clearTimeout(timer);
-        timer = setTimeout(abort,20000);
+        timer = setTimeout(abort,idleMs);
         bytes.set(value, offset);
         offset += value.length;
         progress(offset);
@@ -91,12 +92,18 @@ async function prepareHands(job) {
     if (percent <= job.percent) return;
     job.percent = percent;
     job.listeners.forEach(fn=>fn(percent));
-  },i===0 ? 3 : 2);
+  },i===0 ? 6 : 4);
   const [model, runtime] = await Promise.all([
     download(handModel,0),
     (async()=>{
       const {FilesetResolver, HandLandmarker} = await import(handRuntime + '/vision_bundle.mjs');
       const files = await FilesetResolver.forVisionTasks(handRuntime + '/wasm');
+      // Fetch the glue in parallel; MediaPipe executes it only after consent.
+      if (!document.querySelector(`link[rel="preload"][href="${files.wasmLoaderPath}"]`)) {
+        const link = document.createElement('link');
+        Object.assign(link,{rel:'preload',as:'script',href:files.wasmLoaderPath});
+        document.head.append(link);
+      }
       if (files.wasmBinaryPath.includes('nosimd')) sizes[1] = 9294247;
       const wasm = await download(files.wasmBinaryPath,1);
       return {HandLandmarker,files,wasm};

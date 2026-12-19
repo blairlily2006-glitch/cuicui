@@ -30,6 +30,7 @@ function createSoftBody({THREE, renderer, scene, sun, fingers, events: ev, feedb
     coreGeo.setAttribute('restPose',new THREE.BufferAttribute(restPoints,3));
     coreGeo.setAttribute('restNormal',new THREE.BufferAttribute(restNormals,3));
     coreGeo.setAttribute('juice',new THREE.BufferAttribute(juiceStain,1).setUsage(THREE.DynamicDrawUsage));
+    coreGeo.setAttribute('flow',new THREE.BufferAttribute(new Float32Array(vertexCount*2),2).setUsage(THREE.DynamicDrawUsage));
     coreGeo.setAttribute('color',new THREE.BufferAttribute(new Float32Array(3*vertexCount).fill(1),3));
   }
   const coreGeo=new THREE.BufferGeometry();
@@ -696,6 +697,80 @@ function createSoftBody({THREE, renderer, scene, sun, fingers, events: ev, feedb
      溅在上面那片膜的内侧，顺着膜往低处流（从番茄上往四周淌），流到桌面那一层就积成一滩一滩围在番茄周围。
      压破过的地方接着压：汁一阵一阵往外冒。被汁泡过的果肉会变色、变湿亮。汁是有限的，挤完就没了 */
   let bursts=[];   // 已经压破过的地方
+  // The filling shares the deforming surface. Its advancing front is stored on
+  // the vertices so the puddle follows a second squeeze or a stretched edge.
+  const floatingWax=new THREE.MeshStandardMaterial({color:'#fff0d5',roughness:.31,side:THREE.DoubleSide,transparent:true,opacity:.84});
+  const syrup=new THREE.Mesh(coreGeo,new THREE.ShaderMaterial({
+    uniforms:{tint:{value:new THREE.Color()}},
+    vertexShader:`
+      attribute float juice;
+      attribute vec3 restPose;
+      attribute vec2 flow;
+      varying vec2 outward;
+      varying float wet;
+      varying vec2 uvRest;
+      varying vec3 n;
+      void main(){
+        wet=juice;
+        outward=flow;
+        uvRest=restPose.xy;
+        n=normalMatrix*normal;
+        float lip=smoothstep(.02,.48,wet);
+        vec3 p=position+vec3(normal.xy*.065,.057+.065*lip)*smoothstep(.0,.12,wet);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+      }`,
+    fragmentShader:`
+      uniform vec3 tint;
+      varying vec2 outward;
+      varying float wet;
+      varying vec2 uvRest;
+      varying vec3 n;
+      void main(){
+        float edge=wet-.12;
+        if(edge<0.)discard;
+        float rim=1.-smoothstep(0.,.33,edge);
+        vec2 p=uvRest;
+        vec2 ripple=.09*sin(9.*p.yx+sin(6.*p.xy));
+        vec3 normal=normalize(vec3(n.xy*.56+ripple+rim*outward*1.5,.8+.2*n.z));
+        float key=dot(normal,normalize(vec3(-.42,.62,.78)));
+        float gloss=dot(normal,normalize(vec3(-.25,.33,1.)));
+        vec3 c=tint*(.68+.48*key-.22*rim);
+        float strip=1.-smoothstep(.006,.032,abs(normal.y-.31));
+        c+=vec3(1.,.94,.87)*(.54*pow(max(0.,gloss),190.)+
+          .13*strip*smoothstep(.45,.96,normal.z)+1.3*rim*pow(max(0.,key),40.));
+        gl_FragColor=vec4(c,1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
+  }));
+  syrup.name='studio-filling';
+  syrup.frustumCulled=false;
+  syrup.visible=false;
+  scene.add(syrup);
+  let spreading=false;
+  function spreadFilling(dt){
+    spreading=false;
+    for(const b of bursts){
+      if(b.radius>=b.target)continue;
+      b.radius=Math.min(b.target,b.radius+dt*(.5+5*(b.target-b.radius)));
+      spreading ||= b.radius<b.target;
+      const flow=coreGeo.attributes.flow;
+      for(let i=0;i<vertexCount;i++){
+        if(restNormals[3*i+2]<-.22)continue;
+        const dx=points[3*i]-b.x,dy=points[3*i+1]-b.y;
+        const distance=Math.hypot(dx,dy*(dy>0 ? .83 : 1.06));
+        if(distance>b.radius+.34)continue;
+        const wave=.09*Math.sin(5*dx+4*dy)+.05*Math.cos(7*dy-5*dx);
+        const drip=.24*Math.exp(-32*(dx+.13)**2)*clamp(-dy,0,1);
+        const amount=clamp((b.radius+wave+drip-distance)*1.95,0,1);
+        if(amount<=juiceStain[i])continue;
+        juiceStain[i]=amount;
+        flow.setXY(i,dx/Math.max(.1,distance),dy/Math.max(.1,distance));
+      }
+      flow.needsUpdate=true;
+      syrup.visible=juiceJU=true;
+    }
+  }
   const JMAX=600;
   const dropMat=new THREE.MeshPhysicalMaterial({color:'#C8141F',roughness:0.12,clearcoat:1,clearcoatRoughness:0.05,envMapIntensity:1.1});
   const dropMesh=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,2),dropMat,JMAX);dropMesh.frustumCulled=false;scene.add(dropMesh);
@@ -738,23 +813,16 @@ function createSoftBody({THREE, renderer, scene, sun, fingers, events: ev, feedb
   function bigBurst(x,y){
     let z=tableZ;for(let i=0;i<vertexCount;i++){const dx=points[3*i]-x,dy=points[3*i+1]-y;if(dx*dx+dy*dy<0.04&&points[3*i+2]>z)z=points[3*i+2];}
     breakCrustAt(x,y,!!toy.studio);
+    if(toy.studio){
+      bursts.push({x,y,radius:.12,target:.62});
+      juiceLeft-=26;
+      spreading=true;
+      feedback.snap(3);feedback.crush(1.5);feedback.splash(1.3);feedback.vibrate('burst');
+      return;
+    }
     const J=toy.juice,jets=4+(Math.random()*3|0),k=Math.min(1,juiceLeft/30);
-    const angle=toy.studio?rand(0,6.28):0;
     for(let q=0;q<jets;q++){
-      const a=(toy.studio?angle+rand(-.25,.25):rand(0,6.28))+q*6.28/jets,cx=Math.cos(a),cy=Math.sin(a);
-      if(toy.studio){
-        // Stretch the center of each jet along its arc, leaving loose drops at the tip.
-        const speed=rand(2.4,4.2),lift=rand(1.15,2.1),bend=rand(-.8,.8);
-        for(let i=0;i<12*k;i++){
-          const t=i/12,speedXY=speed*t,side=bend*t*t;
-          const d=spawnDrop(x+cx*.04,y+cy*.04,z+.055,cx*speedXY-cy*side,cy*speedXY+cx*side,
-            lift*(.45+t*.65),J.size[1]*(1.15-.78*t));
-          if(i>0&&i<9){
-            d.jet=new THREE.Vector3(cx*speed-2*cy*bend*t,cy*speed+2*cx*bend*t,lift*.65).normalize();
-          }
-        }
-        continue;
-      }
+      const a=rand(0,6.28)+q*6.28/jets,cx=Math.cos(a),cy=Math.sin(a);
       for(let i=0;i<Math.round(14*k)+4;i++){const sp=rand(1.2,3.4);
         spawnDrop(x+cx*0.05,y+cy*0.05,z+0.01,cx*sp+rand(-0.5,0.5),cy*sp+rand(-0.5,0.5),rand(0.3,1.6),rand(J.size[0],J.size[1])*1.2);}
       // 一股汁喷到膜上：从压破的地方往外一道
@@ -783,18 +851,6 @@ function createSoftBody({THREE, renderer, scene, sun, fingers, events: ev, feedb
     juiceJU=true;juiceLeft-=4*k;
     feedback.splash(k*0.8);feedback.vibrate('juice');
   }
-  const jetAxis=new THREE.Vector3(1,0,0);
-  function settleFilling(d){
-    if(d.v.z>=0)return;
-    const i=nearestVertex(d.p.x,d.p.y,d.p.z),j=i*3;
-    const dist=Math.hypot(d.p.x-points[j],d.p.y-points[j+1],d.p.z-points[j+2]);
-    if(dist<d.s+.06&&coreGeo.attributes.normal.getZ(i)>0){
-      d.st=2;d.vi=i;
-      juiceStain[i]=1;juiceJU=true;
-    }else if(d.p.z<=tableZ+d.s*.3){
-      d.st=3;d.p.z=tableMesh.position.z+.004;
-    }
-  }
   function updateJuice(dt){
     if(!toy.juice)return;
     const J=toy.juice;
@@ -812,10 +868,17 @@ function createSoftBody({THREE, renderer, scene, sun, fingers, events: ev, feedb
       if(f.oozeS===undefined)f.oozeS=s;
       if(s>S_BURST*0.7&&s>f.oozeS+0.06){
         f.oozeS=s;
-        if(toy.studio)near.z=surfaceZ(near.x,near.y);
+        if(toy.studio){
+          if(juiceLeft>0&&near.target<.79){
+            near.target=Math.min(.79,near.target+.05);juiceLeft-=4;spreading=true;
+            feedback.splash(.5);feedback.vibrate('juice');
+          }
+          continue;
+        }
         juiceBurst(near.x+rand(-0.08,0.08),near.y+rand(-0.08,0.08),near.z,rand(-0.6,0.6),rand(-0.6,0.6),0.7,0.3+0.4*s);
       }
     }
+    if(spreading)spreadFilling(dt);
     const n=performance.now();if(bagDirty&&n-bagT>50){composeBag();bagT=n;}
     if(juiceJU){coreGeo.attributes.juice.needsUpdate=true;juiceJU=false;}
     if(!dropsLive)return;   // 一滴汁都没有的时候不用每帧算
@@ -826,8 +889,7 @@ function createSoftBody({THREE, renderer, scene, sun, fingers, events: ev, feedb
       if(d.on){live++;
         if(d.st===0){   // 在飞（往桌面落）
           d.v.z-=7*dt;d.v.multiplyScalar(1-1.5*dt);d.p.addScaledVector(d.v,dt);
-          if(toy.studio)settleFilling(d);
-          else if(ellPush(d.p.x,d.p.y,d.p.z,push)&&d.v.z<0&&Math.random()<0.5){d.st=2;d.vi=nearestVertex(d.p.x,d.p.y,d.p.z);juiceStain[d.vi]=Math.min(1,juiceStain[d.vi]+0.3);juiceJU=true;}
+          if(ellPush(d.p.x,d.p.y,d.p.z,push)&&d.v.z<0&&Math.random()<0.5){d.st=2;d.vi=nearestVertex(d.p.x,d.p.y,d.p.z);juiceStain[d.vi]=Math.min(1,juiceStain[d.vi]+0.3);juiceJU=true;}
           else{
             if(Math.abs(d.p.x)>BX-d.s){d.p.x=Math.sign(d.p.x)*(BX-d.s);d.v.x*=-0.3;}
             if(d.p.y>BY1-d.s){d.p.y=BY1-d.s;d.v.y*=-0.3;}else if(d.p.y<BY0+d.s){d.p.y=BY0+d.s;d.v.y*=-0.3;}
@@ -852,21 +914,7 @@ function createSoftBody({THREE, renderer, scene, sun, fingers, events: ev, feedb
       }
       if(!d.on){dropMesh.setMatrixAt(k,zeroM);continue;}
       dummy.quaternion.identity();
-      if(d.jet&&d.st===0){
-        dummy.position.copy(d.p);
-        dummy.quaternion.setFromUnitVectors(jetAxis,d.jet);
-        dummy.scale.set(d.s*3.2,d.s*.82,d.s*.82);
-      }else if(toy.studio&&d.st>=2){
-        if(d.st===2){
-          const j=d.vi*3;
-          dummy.position.fromArray(points,j);
-          dummy.position.z+=T+.004;
-        }else dummy.position.copy(d.p);
-        const r=d.s*Math.min(1,d.life);
-        if(d.jet)dummy.rotation.z=Math.atan2(d.jet.y,d.jet.x);
-        dummy.scale.set(r*(d.jet?2.45:1.4),r*1.22,r*(d.st===2?.34:.18));
-      }
-      else if(d.st===2){const i3=d.vi*3;dummy.position.set(points[i3]+NA[i3]*d.s*0.25,points[i3+1]+NA[i3+1]*d.s*0.25,points[i3+2]+NA[i3+2]*d.s*0.25);dummy.scale.setScalar(d.s*0.85);}
+      if(d.st===2){const i3=d.vi*3;dummy.position.set(points[i3]+NA[i3]*d.s*0.25,points[i3+1]+NA[i3+1]*d.s*0.25,points[i3+2]+NA[i3+2]*d.s*0.25);dummy.scale.setScalar(d.s*0.85);}
       else{dummy.position.copy(d.p);if(d.st===1)dummy.scale.set(d.s*0.95,d.s*1.3,d.s*0.28);else dummy.scale.setScalar(d.s);}
       dummy.updateMatrix();dropMesh.setMatrixAt(k,dummy.matrix);
     }
@@ -902,6 +950,10 @@ function createSoftBody({THREE, renderer, scene, sun, fingers, events: ev, feedb
           if(P.cf>0)fissured+=P.area0;
         }
         else{P.mesh.position.set(P.c[0],P.c[1],P.c[2]);P.mesh.quaternion.set(P.q[0],P.q[1],P.q[2],P.q[3]);}
+        if(syrup.visible&&P.anchor%2===0&&juiceStain[P.anchor]>.12){
+          P.mesh.position.z+=.15*clamp(juiceStain[P.anchor]*3,0,1);
+          P.mesh.material=floatingWax;
+        }
         att+=P.area0;
       }
     }
@@ -1073,6 +1125,7 @@ function createSoftBody({THREE, renderer, scene, sun, fingers, events: ev, feedb
     sun.shadow.normalBias=toy.pistachio ? 0.004 : 0.025;
     chColA.set(toy.chip[0]);chColB.set(toy.chip[1]);cColA.set(toy.crumb[0]);cColB.set(toy.crumb[1]);
     if(toy.juice){dropMat.color.set(toy.juice.color);
+      syrup.material.uniforms.tint.value.copy(dropMat.color);
       const c=new THREE.Color(toy.juice.color);jRGB=[c.r,c.g,c.b].map(v=>Math.round(v*255)).join(',');}
     setupTable();
   }
@@ -1096,7 +1149,7 @@ function createSoftBody({THREE, renderer, scene, sun, fingers, events: ev, feedb
     for(let k=0;k<JMAX;k++){drops[k].on=false;dropMesh.setMatrixAt(k,zeroM);}dropMesh.instanceMatrix.needsUpdate=true;dropsLive=false;
     juiceStain.fill(0);coreGeo.attributes.juice.needsUpdate=true;juiceLeft=toy.juice?140:0;
     jg.clearRect(0,0,512,512);crk=0;prevF.clear();
-    bursts=[];
+    bursts=[];spreading=syrup.visible=false;
     if(toy.bag){bagF.fill(tableZ);updateBag(300);composeBag();}
     uiTick=7;syncScene();
   }
@@ -1119,7 +1172,7 @@ function createSoftBody({THREE, renderer, scene, sun, fingers, events: ev, feedb
   function advance(dt) {
     const previousFingers=lastFingerN,still=updateFreeze();
     // Keep the release frame and any flying fragments, then let the GPU rest.
-    if(toy.studio&&still&&!previousFingers&&!fingers.size&&!dropsLive&&!juiceJU&&!crumbs.some(c=>c.on&&c.stuck<0))return false;
+    if(toy.studio&&still&&!previousFingers&&!fingers.size&&!dropsLive&&!juiceJU&&!spreading&&!crumbs.some(c=>c.on&&c.stuck<0))return false;
     if(!still) {
       simulate(dt,false);
       if(rounding>0){

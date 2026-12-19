@@ -38,12 +38,13 @@ function startSqueezeGame(THREE, RoomEnvironment, makeToy) {
   const feedback = createToyFeedback(fingers);
   const soft = createSoftBody({THREE, renderer, scene, sun, fingers, events, feedback});
   const getModel = () => soft;
-  const gestures = createGestureInput({
-    THREE, camera, fingers, getModel, getToy: () => toy, soft, feedback, nextId
-  });
   const pointer = createPointerInput({
     THREE, camera, canvas, fingers, getModel, soft, feedback, nextId,
     isCameraOn: () => gestures.active
+  });
+  const gestures = createGestureInput({
+    THREE, camera, fingers, getModel, getToy: () => toy, soft, feedback, nextId,
+    centerPress:pointer.centerPress
   });
 
   function fit() {

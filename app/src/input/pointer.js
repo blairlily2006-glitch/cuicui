@@ -131,17 +131,21 @@ function createPointerInput({THREE, camera, canvas, fingers, getModel, soft, fee
   for(const t of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(t,e=>dropFinger(e.pointerId));
   canvas.addEventListener('contextmenu',e=>e.preventDefault());
   const KEYID=-99;
+  function centerPress(pressed,id='camera-center'){
+    if(!pressed)return dropFinger(id);
+    if(fingers.has(id))return;
+    const model=getModel();
+    if (model===soft) soft.keyboardPoint(tmpV);
+    else tmpV.set(0,0,model.surfaceZ(0,0));
+    tmpV.project(camera);const nx=tmpV.x,ny=tmpV.y;
+    const f=makeFinger(null,[nx,ny]);if(!f)return;
+    const r=canvas.getBoundingClientRect();f.sx=(nx+1)/2*r.width;f.sy=(1-ny)/2*r.height;
+    fingers.set(id,f);
+  }
   canvas.addEventListener('keydown',e=>{
     if(isCameraOn())return;   // 开着摄像头时，空格键是“拿起来”
     if((e.key===' '||e.key==='Enter')&&!e.repeat){
-      e.preventDefault();feedback.unlock();if(fingers.has(KEYID))return;
-      const model=getModel();
-      if (model===soft) soft.keyboardPoint(tmpV);
-      else tmpV.set(0,0,model.surfaceZ(0,0));
-      tmpV.project(camera);const nx=tmpV.x,ny=tmpV.y;
-      const f=makeFinger(null,[nx,ny]);if(!f)return;
-      const r=canvas.getBoundingClientRect();f.sx=(nx+1)/2*r.width;f.sy=(1-ny)/2*r.height;
-      fingers.set(KEYID,f);
+      e.preventDefault();feedback.unlock();centerPress(true,KEYID);
     }
   });
   canvas.addEventListener('keyup',e=>{if(e.key===' '||e.key==='Enter')dropFinger(KEYID);});
@@ -150,5 +154,5 @@ function createPointerInput({THREE, camera, canvas, fingers, getModel, soft, fee
     for (const [id, f] of fingers) if (!f.virt) dropFinger(id);
   }
   window.addEventListener('blur',clear);
-  return {update,clear};
+  return {update,clear,centerPress};
 }

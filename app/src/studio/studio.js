@@ -12,7 +12,7 @@ async function originalModules(){
   gameScripts??=Promise.all(Array.from(scripts,source=>new Promise((resolve,reject)=>{
     const script=document.createElement('script');
     script.async=false;
-    script.src=source.getAttribute('src')+'?v=2';
+    script.src=source.getAttribute('src')+'?v=3';
     script.onload=resolve;
     script.onerror=reject;
     document.head.append(script);
@@ -26,7 +26,7 @@ async function originalModules(){
 }
 async function loadRuntime(){
   // A stalled mobile request must not block the original, independent script URLs.
-  const bundle=import('./workbench.js?v=2');
+  const bundle=import('./workbench.js?v=3');
   let timer;
   const fallback=new Promise(resolve=>{
     const start=()=>{
@@ -91,6 +91,10 @@ window.niniInputHint=state=>{
   if(state==='off')return;
   hint({
     prepare:'整只手入镜。先握拳，再张开拿起，最后握紧捏压。',
+    center:'把拳头放在预览框中央，停一下。',
+    spread:'掌心保持居中，3 秒内向上张开五指。',
+    close:'拿起来了！保持居中，握拳捏压。',
+    relax:'张开五指松手，再握拳继续捏。',
     frame:'让整只手出现在镜头里。',
     fist:'手已入镜，握拳停一下，先别移动。',
     open:'3 秒内张开手掌，拿起捏捏。',

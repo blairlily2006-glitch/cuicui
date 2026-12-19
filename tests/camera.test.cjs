@@ -8,6 +8,31 @@ const {setImmediate: tick} = require('node:timers/promises');
 
 const source = readFileSync(join(__dirname, '../app/src/input/gestures.js'), 'utf8');
 
+test('basic tracking requires a steady fist, spread fingers, then a fist, and releases on loss',()=>{
+  const {centerPose,quickGrip}=Function(source+'\nreturn {centerPose,quickGrip}')();
+  const frame=new Uint8ClampedArray(64*64*4);
+  const fill=(x,y,w,h,color)=>{
+    for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++)frame.set(color,4*(64*j+i));
+  };
+  const presses=[],hints=[];
+  const step=quickGrip(on=>presses.push(on),hint=>hints.push(hint));
+  for(const palm of [[235,175,134],[75,51,38]]){
+    fill(0,0,64,64,[50,90,110]);
+    assert.equal(centerPose(frame),'');
+    fill(20,20,25,24,palm);
+    assert.equal(centerPose(frame),'fist');
+    for(let i=0;i<4;i++)fill(20+7*i,4,4,16,palm);
+    assert.equal(centerPose(frame),'open');
+  }
+  function hold(pose,t){step(pose,t);step(pose,t+200);}
+  hold('open',0);hold('fist',400);hold('open',4000);
+  assert.deepEqual(presses,[]);
+  hold('fist',4500);hold('open',5000);hold('fist',5400);
+  hold('open',6000);hold('fist',6400);hold('',7000);step('',7400);
+  assert.deepEqual(presses,[true,false,true,false]);
+  assert.equal(hints.at(-1),'center');
+});
+
 function setup(t, waitForHandAssets=async()=>({})) {
   const nodes = {};
   const noop = () => {};

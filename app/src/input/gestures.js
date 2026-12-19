@@ -1,6 +1,60 @@
 'use strict';
 
-function createGestureInput({THREE, camera, fingers, getModel, getToy, soft, feedback, nextId}) {
+// While the full tracker downloads, look for a compact palm or separated
+// fingers above it. Sample the palm itself instead of assuming a skin tone.
+function centerPose(pixels){
+  let r=0,g=0,b=0;
+  for(let y=30;y<35;y++)for(let x=30;x<35;x++){
+    const i=(y*64+x)*4;
+    r+=pixels[i]/25;g+=pixels[i+1]/25;b+=pixels[i+2]/25;
+  }
+  const sum=r+g+b;
+  if(sum<65)return '';
+  function matches(x,y){
+    const i=(y*64+x)*4,s=pixels[i]+pixels[i+1]+pixels[i+2];
+    return s>sum*.55&&s<sum*1.55&&Math.abs(pixels[i]-r*s/sum)+Math.abs(pixels[i+2]-b*s/sum)<s*.065;
+  }
+  let left=32,right=32;
+  while(left>0&&matches(left-1,32))left--;
+  while(right<63&&matches(right+1,32))right++;
+  const width=right-left+1;
+  if(width<10||width>42||left>28||right<36)return '';
+  let split=0,empty=0;
+  for(let y=1;y<30;y++){
+    let runs=0,run=0,count=0;
+    for(let x=Math.max(0,left-5);x<=Math.min(63,right+5);x++){
+      if(matches(x,y)){
+        count++;
+        if(++run===2)runs++;
+      }else run=0;
+    }
+    if(runs>=3&&count>=width*.32)split++;
+    if(count<width*.18)empty++;
+  }
+  if(split>=3)return 'open';
+  return empty>=4&&split===0?'fist':'';
+}
+
+function quickGrip(press,hint){
+  let state='center',last='',since=0,deadline=0;
+  function change(next){
+    if(state===next)return;
+    if(state==='relax'||next==='relax')press(next==='relax');
+    state=next;hint(state);
+  }
+  hint(state);
+  return (pose,now)=>{
+    if(state==='spread'&&now>deadline)change('center');
+    if(pose!==last){last=pose;since=now;return;}
+    if(now-since<150)return;
+    if(!pose){if(now-since>350)change('center');return;}
+    if(state==='center'&&pose==='fist'){deadline=now+3000;change('spread');}
+    else if((state==='spread'||state==='relax')&&pose==='open')change('close');
+    else if(state==='close'&&pose==='fist')change('relax');
+  };
+}
+
+function createGestureInput({THREE, camera, fingers, getModel, getToy, soft, feedback, nextId, centerPress}) {
   const $=s=>document.querySelector(s);
   const {clamp}=THREE.MathUtils;
   const tmpV=new THREE.Vector3();
@@ -98,7 +152,30 @@ function createGestureInput({THREE, camera, fingers, getModel, getToy, soft, fee
       default:return '无法连接摄像头，请检查设备或换用 Chrome、Edge 重试。';
     }
   }
-  let handHint='',slowTimer,previewTimer;
+  let handHint='',slowTimer,previewTimer,quick;
+  function stopQuick(){
+    if(!quick)return;
+    quick=null;centerPress(false);
+  }
+  function startQuick(){
+    const canvas=document.createElement('canvas');
+    canvas.width=canvas.height=64;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    if(!ctx)return;
+    const track=quickGrip(centerPress,showHandHint);
+    let last=-1;
+    quick=()=>{
+      const now=performance.now();
+      if(now-last<90)return;
+      last=now;
+      const w=video.videoWidth,h=video.videoHeight,s=Math.min(w,h,w*9/16);
+      if(!s||video.readyState<2)return track('',now);
+      try{
+        ctx.drawImage(video,(w-s)/2,(h-s)/2,s,s,0,0,64,64);
+        track(centerPose(ctx.getImageData(0,0,64,64).data),now);
+      }catch{stopQuick();showHandHint('prepare');}
+    };
+  }
   function showHandHint(state){
     if(state===handHint)return;
     handHint=state;
@@ -124,10 +201,18 @@ function createGestureInput({THREE, camera, fingers, getModel, getToy, soft, fee
     panel.hidden=$('#start').hidden=false;
     $('#mouseBtn').textContent='取消';
     loading=new AbortController();
-    const stalled=()=>cameraError('手势识别加载超时，请检查网络后重试。');
+    function trackingError(message){
+      if(!quick)return cameraError(message);
+      clearTimeout(timeout);clearTimeout(slowTimer);
+      loading?.abort();loading=null;
+      say('基础手势可用，精细追踪未连接。');
+      go.hidden=false;
+      $('#mouseBtn').textContent='关闭';
+    }
+    const stalled=()=>trackingError('手势识别加载超时，请检查网络后重试。');
     let assets,progress=0,slow=false,playing=false;
     const report=()=>{
-      if(playing)say(`正在加载手势识别 ${progress}%${slow?'，可以先用手指或鼠标捏。':''}`);
+      if(playing)say(quick?`基础手势 · 精细追踪 ${progress}%`:`正在加载手势识别 ${progress}%${slow?'，可以先用手指或鼠标捏。':''}`);
     };
     say('正在请求摄像头权限…');
     // Request access during the tap, without waiting for the model download.
@@ -148,6 +233,7 @@ function createGestureInput({THREE, camera, fingers, getModel, getToy, soft, fee
       clearTimeout(previewTimer);
       playing=true;
       showHandHint('prepare');
+      if(mobile&&centerPress)startQuick();
       report();
     }
     slowTimer=setTimeout(()=>{slow=true;report();},7500);
@@ -156,7 +242,7 @@ function createGestureInput({THREE, camera, fingers, getModel, getToy, soft, fee
       [,assets]=await Promise.all([openPreview(),waitForHandAssets({
         signal:loading.signal,
         onProgress(percent){
-          if(request!==cameraRequest)return;
+          if(request!==cameraRequest||!loading)return;
           clearTimeout(timeout);
           timeout=setTimeout(stalled,30000);
           progress=percent;report();
@@ -169,7 +255,7 @@ function createGestureInput({THREE, camera, fingers, getModel, getToy, soft, fee
       clearTimeout(slowTimer);
     }catch(e){
       if(request!==cameraRequest)return;
-      if(downloadFailed)return cameraError('手势资源加载失败，请检查网络后重试。');
+      if(downloadFailed)return trackingError('手势资源加载失败，请检查网络后重试。');
       return cameraError(inputError(e));
     }
     vw=video.videoWidth||1280;vh=video.videoHeight||720;
@@ -186,13 +272,15 @@ function createGestureInput({THREE, camera, fingers, getModel, getToy, soft, fee
       catch(e){
         if(request!==cameraRequest)return;
         console.warn('手势模型加载失败',e);
-        return cameraError('摄像头可用，但手势识别加载失败。请检查网络、刷新页面后重试。');
+        return trackingError('摄像头可用，但手势识别加载失败。请检查网络、刷新页面后重试。');
       }
     }
+    stopQuick();
     say('');camOn=true;$('#start').hidden=true;cb.disabled=false;
     $('.cam-tools').hidden=false;fitOverlay();fitPreview();syncCamClasses();
   }
   function stopCam(){
+    stopQuick();
     clearTimeout(slowTimer);
     clearTimeout(previewTimer);
     showHandHint('off');
@@ -212,7 +300,7 @@ function createGestureInput({THREE, camera, fingers, getModel, getToy, soft, fee
     const tracker=landmarker;landmarker=null;
     tracker?.close();
   }
-  $('#goBtn').addEventListener('click',startCam);
+  $('#goBtn').addEventListener('click',()=>{if(stream)stopCam();startCam();});
   $('#mouseBtn').addEventListener('click',stopCam);
   window.addEventListener('pagehide',stopCam);
   $('#camBtn').addEventListener('click',()=>{if(camOn)stopCam();else startCam();});
@@ -473,7 +561,7 @@ function createGestureInput({THREE, camera, fingers, getModel, getToy, soft, fee
   return {
     get active(){return camOn;}, reset, stopCam,
     resize(){if(camOn){fitOverlay();fitPreview();}},
-    update(dt){detectHands();if(camOn){updateHands(dt);updateStretch();guideHands();}recordFrame();},
+    update(dt){quick?.();detectHands();if(camOn){updateHands(dt);updateStretch();guideHands();}recordFrame();},
     draw(){if(camOn)drawOverlay();}
   };
 }

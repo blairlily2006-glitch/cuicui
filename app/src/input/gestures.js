@@ -78,7 +78,7 @@ function createGestureInput({THREE, camera, fingers, getModel, getToy, soft, fee
     }
   }
   function say(t,err){msgEl.textContent=t;msgEl.classList.toggle('err',!!err);}
-  let cameraRequest=0,timeout;
+  let cameraRequest=0,timeout,loading;
   const panel=$('#camera'),cb=$('#camBtn'),go=$('#goBtn');
   function cameraError(message){
     stopCam();
@@ -130,10 +130,21 @@ function createGestureInput({THREE, camera, fingers, getModel, getToy, soft, fee
     if(!landmarker){
       say('摄像头已开启，正在加载手势识别…');
       try{
-        timeout=setTimeout(()=>cameraError('手势识别加载超时，请检查网络后重试。'),90000);
-        const tracker=(await createHandTracker()).landmarker;
+        loading=new AbortController();
+        const stalled=()=>cameraError('手势识别加载超时，请检查网络后重试。');
+        timeout=setTimeout(stalled,90000);
+        const tracker=(await createHandTracker({
+          signal:loading.signal,
+          onProgress(percent){
+            if(request!==cameraRequest)return;
+            clearTimeout(timeout);
+            timeout=setTimeout(stalled,90000);
+            say(percent<100?`正在加载手势识别 ${percent}%`:'正在启动手势识别…');
+          }
+        })).landmarker;
         if(request!==cameraRequest){tracker.close();return;}
         clearTimeout(timeout);
+        loading=null;
         landmarker=tracker;
       }
       catch(e){
@@ -148,6 +159,7 @@ function createGestureInput({THREE, camera, fingers, getModel, getToy, soft, fee
   function stopCam(){
     cameraRequest++;
     clearTimeout(timeout);
+    loading?.abort();loading=null;
     getModel()?.endStretch?.('hands');
     if(stream){for(const t of stream.getTracks())t.stop();stream=null;}
     video.srcObject=null;camOn=false;lastVT=-1;

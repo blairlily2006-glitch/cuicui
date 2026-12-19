@@ -2,8 +2,52 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
+const {gzipSync,gunzipSync} = require('node:zlib');
 const source = readFileSync(join(__dirname,'../app/src/input/hand-tracking.js'),'utf8');
 const url = 'https://example.test/hand.task';
+
+test('compressed model and both engine variants reconstruct the bundled files exactly',()=>{
+  for (const file of [
+    'hand-landmarker/hand_landmarker.task',
+    'mediapipe-0.10.14/wasm/vision_wasm_internal.wasm',
+    'mediapipe-0.10.14/wasm/vision_wasm_nosimd_internal.wasm'
+  ]) {
+    const path=join(__dirname,'../app/vendor',file);
+    const original=readFileSync(path);
+    const size=768*1024;
+    for(let offset=0;offset<original.length;offset+=size){
+      const chunk=gunzipSync(readFileSync(`${path}.parts/${offset/size}.bin`));
+      assert.deepEqual(chunk,original.subarray(offset,offset+size));
+    }
+  }
+});
+
+test('only a truncated part retries and a subsequent visit can reuse all parts',async()=>{
+  const stored=new Map(),requests=[0,0,0];
+  const cache={
+    match:async key=>stored.get(key)?.clone(),
+    put:async(key,data)=>stored.set(key,data)
+  };
+  const size=768*1024;
+  const chunks=[Buffer.alloc(size,1),Buffer.alloc(size,2),Buffer.alloc(19,3)];
+  const read=Function('fetch',source+'\nreturn handParts;')(async path=>{
+    const i=Number(path.split('/').pop().split('.')[0]);
+    const compressed=gzipSync(chunks[i]);
+    requests[i]++;
+    return new Response(i===1&&requests[i]===1 ? compressed.subarray(0,-4) : compressed);
+  });
+  const expected=Buffer.concat(chunks);
+  for(let visit=0;visit<2;visit++){
+    let last=0;
+    const bytes=await read(cache,url,expected.length,new AbortController().signal,n=>{
+      assert.ok(n>last&&n<=expected.length);
+      last=n;
+    },2);
+    assert.equal(last,expected.length);
+    assert.deepEqual(Buffer.from(bytes),expected);
+    assert.deepEqual(requests,[1,2,1]);
+  }
+});
 
 test('hand downloads retry truncated responses and reuse the valid cache entry',async()=>{
   let requests=0,stored;
@@ -38,10 +82,10 @@ test('a storage failure does not prevent hand loading, cancellation does not ret
 
 test('preload and camera share one pending job and abort before starting inference',async()=>{
   let starts=0,release;
-  const hands=Function('prepare',source+`
+  const hands=Function('setTimeout','prepare',source+`
     prepareHands=prepare;
     return {preloadHandTracker,createHandTracker};
-  `)(job=>new Promise((resolve,reject)=>{
+  `)(()=>{},job=>new Promise((resolve,reject)=>{
     starts++;
     job.controller.signal.addEventListener('abort',()=>reject(job.controller.signal.reason));
     release=resolve;

@@ -1,27 +1,37 @@
 // Both the game and the diagnostic page use the same versioned local assets.
 let handJob;
 
-async function handAsset(cache, url, size, signal, progress) {
+async function cachedHandAsset(cache, url, size) {
   try {
     const hit = await cache?.match(url);
     if (hit) {
       const bytes = new Uint8Array(await hit.arrayBuffer());
-      if (bytes.length === size) {
-        progress(size);
-        return bytes;
-      }
+      if (bytes.length === size) return bytes;
     }
   } catch {} // Storage may be restricted or full in private browsing.
+}
+
+async function handAsset(cache, url, size, signal, progress, compressed=false) {
+  const hit = await cachedHandAsset(cache,url,size);
+  if (hit) { progress(size); return hit; }
   for (let attempt = 0; ; attempt++) {
+    const request = new AbortController();
+    const abort = ()=>request.abort();
+    if (signal.aborted) abort();
+    signal.addEventListener('abort',abort,{once:true});
+    let timer = setTimeout(abort,20000);
     try {
-      const response = await fetch(url, {signal, cache:attempt ? 'reload' : 'default'});
+      const response = await fetch(url, {signal:request.signal, cache:attempt ? 'reload' : 'default'});
       if (!response.ok) throw Error(`Hand tracking asset: HTTP ${response.status}`);
-      const reader = response.body?.getReader();
+      const body = compressed ? response.body.pipeThrough(new DecompressionStream('gzip')) : response.body;
+      const reader = body?.getReader();
       const bytes = reader ? new Uint8Array(size) : new Uint8Array(await response.arrayBuffer());
       let offset = reader ? 0 : bytes.length;
       while (reader) {
         const {done, value} = await reader.read();
         if (done) break;
+        clearTimeout(timer);
+        timer = setTimeout(abort,20000);
         bytes.set(value, offset);
         offset += value.length;
         progress(offset);
@@ -31,9 +41,40 @@ async function handAsset(cache, url, size, signal, progress) {
       if (cache) cache.put(url, new Response(bytes)).catch(()=>{});
       return bytes;
     } catch (error) {
-      if (attempt || signal.aborted) throw error;
+      if (attempt >= (compressed ? 2 : 1) || signal.aborted) throw error;
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener('abort',abort);
     }
   }
+}
+
+async function handParts(cache, url, size, signal, progress, concurrency) {
+  if (typeof DecompressionStream === 'undefined') return handAsset(cache,url,size,signal,progress);
+  const hit = await cachedHandAsset(cache,url,size);
+  if (hit) { progress(size); return hit; }
+  const chunkSize = 768 * 1024;
+  const bytes = new Uint8Array(size);
+  let next = 0, total = 0;
+  async function worker() {
+    while (next < size) {
+      if (signal.aborted) throw signal.reason;
+      const offset = next;
+      next += chunkSize;
+      const path = `${url}.parts/${offset/chunkSize}.bin`;
+      let loaded = 0;
+      const chunk = await handAsset(cache,path,Math.min(size-offset,chunkSize),signal,n=>{
+        // A retry may report the beginning of the same chunk a second time.
+        if (n <= loaded) return;
+        total += n-loaded;
+        loaded = n;
+        progress(total);
+      },true);
+      bytes.set(chunk,offset);
+    }
+  }
+  await Promise.all(Array.from({length:concurrency},worker));
+  return bytes;
 }
 
 async function prepareHands(job) {
@@ -44,13 +85,13 @@ async function prepareHands(job) {
     try { return await window.caches?.open('nini-hands-0.10.14-v1'); } catch {}
   })();
   const sizes = [7819105,9423986], loaded = [0,0];
-  const download = async (url,i) => handAsset(await cache,url,sizes[i],signal,n=>{
+  const download = async (url,i) => handParts(await cache,url,sizes[i],signal,n=>{
     loaded[i] = n;
     const percent = Math.floor(100*(loaded[0]+loaded[1])/(sizes[0]+sizes[1]));
     if (percent <= job.percent) return;
     job.percent = percent;
     job.listeners.forEach(fn=>fn(percent));
-  });
+  },i===0 ? 3 : 2);
   const [model, runtime] = await Promise.all([
     download(handModel,0),
     (async()=>{
@@ -70,7 +111,7 @@ function getHandJob() {
   const forget = ()=>{ if (handJob === job) handJob = null; };
   job.ready = prepareHands(job).then(result=>{
     // Keep the decoded buffers only briefly after speculative loading.
-    job.expiry = setTimeout(forget, 30000);
+    setTimeout(forget, 30000);
     return result;
   },error=>{
     forget();

@@ -5,8 +5,17 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Nini Studio | 捏捏研究所</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="studio.css">
+<style>
+  [hidden]{display:none!important}
+  body{margin:0;background:#fff8f0;color:#244d38;font:15px sans-serif}
+  .mast{display:flex;align-items:center;justify-content:space-between;padding:12px}
+  .wordmark img{width:36px;vertical-align:middle}
+  .hero{text-align:center}#showcase img{max-width:100%;max-height:51svh;object-fit:contain}
+  #begin{min-height:48px;padding:0 24px}
+</style>
+<link rel="preload" as="image" href="src/studio/cover.webp" fetchpriority="high">
+<link rel="stylesheet" href="style.css" media="print" onload="this.media='all'" onerror="this.onerror=null;this.href+='?retry=1'">
+<link rel="stylesheet" href="studio.css" media="print" onload="this.media='all'" onerror="this.onerror=null;this.href+='?retry=1'">
 <link rel="modulepreload" href="src/studio/catalog.js">
 <link rel="modulepreload" href="src/studio/studio.js">
 </head>
@@ -14,16 +23,23 @@
 <main id="studio">
   <header class="mast">
     <a href="#/" class="wordmark"><img src="src/studio/mark.svg" alt="">捏捏研究所</a>
+    <button id="help" type="button" aria-label="游玩指引" title="游玩指引" aria-haspopup="dialog">?</button>
     <a href="#/collection" class="collection"><i class="icon" style="--i:url(vendor/lucide/icons/folder-heart.svg)"></i>我的 DIY 作品</a>
   </header>
   <div id="page">
     <section class="hero">
       <div class="headline"><h1>Nini Studio</h1><p>Make it. Wax it. Squish it.</p></div>
-      <div id="showcase"><img src="src/studio/cover.webp" fetchpriority="high" alt="吐司、草莓和青蛙捏捏"></div>
+      <div id="showcase"><img src="src/studio/cover.webp" decoding="async" fetchpriority="high" alt="吐司、草莓和青蛙捏捏"></div>
       <div class="launch"><button id="begin" class="cta" disabled>开始制作 <i class="icon" style="--i:url(vendor/lucide/icons/arrow-right.svg)"></i></button></div>
     </section>
   </div>
 </main>
+<dialog id="guide" aria-labelledby="guideTitle">
+  <div class="guide-head"><b>游玩指引 <span id="guideCount"></span></b><button id="skipGuide">跳过</button></div>
+  <div id="guideArt" aria-hidden="true"></div>
+  <div aria-live="polite" aria-atomic="true"><h2 id="guideTitle"></h2><p id="guideText"></p></div>
+  <div class="guide-actions"><button id="prevGuide" class="plain">上一步</button><button id="nextGuide" class="cta" autofocus>下一步</button></div>
+</dialog>
 <div id="notice" role="status"></div>
 <div class="app" id="app" hidden>
   <canvas id="gl" tabindex="0" aria-label="脆皮捏捏。用摄像头认手来捏，也可以用鼠标按住它。"></canvas>
@@ -73,7 +89,7 @@ rendererMap.textContent = JSON.stringify({imports: {
 }});
 document.head.appendChild(rendererMap);
 </script>
-<script src="src/physics/clay-surface.js" defer></script>
+<script src="src/physics/clay-surface.js" defer onload="this.dataset.ready='yes'" onerror="this.dataset.ready='no'"></script>
 <template id="gameScripts">
 <script src="src/framing.js"></script>
 <script src="src/feedback.js"></script>
@@ -92,11 +108,26 @@ document.head.appendChild(rendererMap);
 <script src="src/main.js"></script>
 </template>
 
-<script type="module">
-import('./src/studio/studio.js').then(({startStudio})=>startStudio()).catch(error=>{
+<script>
+const launchButton=document.getElementById('begin');
+const launchLabel=launchButton.firstChild.nodeValue;
+const retryLaunch=()=>{
+  if(!launchButton.isConnected||!launchButton.disabled)return;
+  launchButton.disabled=false;
+  launchButton.firstChild.nodeValue='重新加载';
+  launchButton.onclick=()=>location.reload();
+  document.getElementById('notice').textContent='工作台加载较慢，请检查网络。';
+};
+const launchTimer=setTimeout(retryLaunch,12000);
+import('./src/studio/studio.js').then(({startStudio})=>{
+  launchButton.disabled=true;
+  launchButton.firstChild.nodeValue=launchLabel;
+  document.getElementById('notice').textContent='';
+  startStudio();
+}).catch(error=>{
   console.error(error);
-  document.getElementById('notice').textContent='工作台加载失败，请检查网络并刷新页面。';
-});
+  retryLaunch();
+}).finally(()=>clearTimeout(launchTimer));
 </script>
 </body>
 </html>

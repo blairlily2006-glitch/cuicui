@@ -5,7 +5,8 @@ function createGestureInput({THREE, camera, fingers, getModel, getToy, soft, fee
   const {clamp}=THREE.MathUtils;
   const tmpV=new THREE.Vector3();
   const video=$('#vid'),pvc=$('#pv'),pvg=pvc.getContext('2d'),ov=$('#ov'),og=ov.getContext('2d'),msgEl=$('#msg');
-  const DPRo=Math.min(window.devicePixelRatio||1,2);
+  const mobile=window.matchMedia?.('(pointer: coarse), (max-width: 760px)')?.matches;
+  const DPRo=Math.min(window.devicePixelRatio||1,mobile?1.25:2);
   let landmarker=null,stream=null,vw=1280,vh=720,lastVT=-1,camOn=false,skelOn=true;
   const {bones:SKEL,tips:TIPS}=HandPose;
   // 防抖：1€ 滤波（慢动作时滤得狠、快动作时跟得上）+ 小于一个门槛的变化直接不算
@@ -70,6 +71,7 @@ function createGestureInput({THREE, camera, fingers, getModel, getToy, soft, fee
   }
   function detectHands(){
     if(!(camOn&&landmarker&&stream&&video.readyState>=2&&video.currentTime!==lastVT))return;
+    if(mobile&&video.currentTime>=lastVT&&video.currentTime-lastVT<.055)return;
     lastVT=video.currentTime;
     try{useResult(landmarker.detectForVideo(video,performance.now()));}
     catch(e){
@@ -107,7 +109,9 @@ function createGestureInput({THREE, camera, fingers, getModel, getToy, soft, fee
     $('#mouseBtn').textContent='取消';
     say('正在请求摄像头权限…');
     try{
-      const input=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:720}},audio:false});
+      const pending=navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:mobile?640:1280},height:{ideal:mobile?480:720},frameRate:{ideal:mobile?24:30}},audio:false});
+      window.preloadHandTracker?.();
+      const input=await pending;
       if(request!==cameraRequest){for(const track of input.getTracks())track.stop();return;}
       stream=input;
       stream.getVideoTracks()[0].addEventListener('ended',()=>{
@@ -154,7 +158,7 @@ function createGestureInput({THREE, camera, fingers, getModel, getToy, soft, fee
       }
     }
     say('');camOn=true;$('#start').hidden=true;cb.disabled=false;
-    $('.cam-tools').hidden=false;fitPreview();syncCamClasses();
+    $('.cam-tools').hidden=false;fitOverlay();fitPreview();syncCamClasses();
   }
   function stopCam(){
     cameraRequest++;
@@ -163,6 +167,7 @@ function createGestureInput({THREE, camera, fingers, getModel, getToy, soft, fee
     getModel()?.endStretch?.('hands');
     if(stream){for(const t of stream.getTracks())t.stop();stream=null;}
     video.srcObject=null;camOn=false;lastVT=-1;
+    ov.width=ov.height=1;
     say('');syncCamClasses();
     cb.disabled=false;
     rec=null;recBtn.disabled=false;recBtn.textContent='记录手势';
@@ -181,7 +186,7 @@ function createGestureInput({THREE, camera, fingers, getModel, getToy, soft, fee
     pvc.hidden=!skelOn;
   });
   function fitPreview(){const b=$('#preview').getBoundingClientRect();pvc.width=Math.round((b.width||240)*DPRo);pvc.height=Math.round((b.height||135)*DPRo);pvg.setTransform(DPRo,0,0,DPRo,0,0);}
-  function fitOverlay(){ov.width=Math.round(innerWidth*DPRo);ov.height=Math.round(innerHeight*DPRo);og.setTransform(DPRo,0,0,DPRo,0,0);}
+  function fitOverlay(){ov.width=Math.round(window.innerWidth*DPRo);ov.height=Math.round(window.innerHeight*DPRo);og.setTransform(DPRo,0,0,DPRo,0,0);}
 
   function syncCamClasses() {
     $('#app').classList.toggle('camera-on',camOn);
@@ -432,8 +437,8 @@ function createGestureInput({THREE, camera, fingers, getModel, getToy, soft, fee
   }
   return {
     get active(){return camOn;}, reset, stopCam,
-    resize(){fitOverlay();fitPreview();},
+    resize(){if(camOn){fitOverlay();fitPreview();}},
     update(dt){detectHands();if(camOn){updateHands(dt);updateStretch();}recordFrame();},
-    draw:drawOverlay
+    draw(){if(camOn)drawOverlay();}
   };
 }

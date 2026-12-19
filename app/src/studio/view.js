@@ -1,16 +1,21 @@
 import * as T from 'three';
 import {geometryFor,details,align,charm,dispose,squishy} from './models.js';
 
-const renderer=new T.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});
-renderer.shadowMap.enabled=true;
-renderer.shadowMap.type=T.PCFSoftShadowMap;
-const canvas=renderer.domElement;
+const mobile=matchMedia('(pointer: coarse), (max-width: 760px)').matches;
+let renderer,canvas;
+function ensureRenderer(){
+  if(renderer)return;
+  renderer=new T.WebGLRenderer({antialias:!mobile,alpha:true});
+  renderer.shadowMap.enabled=true;
+  renderer.shadowMap.type=T.PCFSoftShadowMap;
+  canvas=renderer.domElement;
+}
 const scene=new T.Scene(), camera=new T.OrthographicCamera(-2,2,2,-2,.1,40);
 camera.position.z=10;
 const sun=new T.DirectionalLight(0xfff6ed,2.12);
 sun.position.set(-4,7,5);
 sun.castShadow=true;
-sun.shadow.mapSize.set(1024,1024);
+sun.shadow.mapSize.setScalar(mobile?512:1024);
 Object.assign(sun.shadow.camera,{left:-4,right:4,top:4,bottom:-4});
 sun.shadow.normalBias=.012;
 sun.shadow.bias=-.0004;
@@ -22,9 +27,12 @@ scene.add(stage);
 export const draw=()=>renderer.render(scene,camera);
 let observer,frame;
 export function clear(){
+  if(!renderer)return;
   observer?.disconnect();
   cancelAnimationFrame(frame);
+  canvas.parentElement?.classList.remove('ready');
   canvas.remove();
+  renderer.setSize(1,1,false);
   for(const child of [...stage.children])dispose(child);
   for(const key of ['onpointerdown','onpointermove','onpointerup','onpointercancel','onpointerleave','onlostpointercapture','ontouchstart'])canvas[key]=null;
 }
@@ -32,13 +40,12 @@ function resize(w,h,width,height,dpr){
   const x=Math.max(width,height*w/h)/2,y=x*h/w;
   Object.assign(camera,{left:-x,right:x,top:y,bottom:-y});
   camera.updateProjectionMatrix();
-  renderer.setPixelRatio(dpr);
-  renderer.setSize(w,h,false);
+  renderer.setDrawingBufferSize(w,h,Math.min(dpr,Math.sqrt((mobile?850000:2400000)/(w*h))));
   draw();
 }
 function mount(host,w,h){
   host.append(canvas);
-  const fit=()=>resize(host.clientWidth||1,host.clientHeight||1,w,h,Math.min(devicePixelRatio,2));
+  const fit=()=>resize(host.clientWidth||1,host.clientHeight||1,w,h,Math.min(devicePixelRatio,mobile?1.5:2));
   observer=new ResizeObserver(fit);
   observer.observe(host);
   fit();
@@ -63,6 +70,7 @@ function contact(x,y,r){
   stage.add(plane);
 }
 export function showcase(host){
+  ensureRenderer();
   const cast=[];
   for(const [id,x,y,scale,tilt,yaw,base] of [
     ['toast',-1.8,-.04,1.04,.22,.33,-1.01],['frog',1.8,-.17,1.08,-.15,-.32,-.99],
@@ -81,6 +89,7 @@ export function showcase(host){
     stage.add(mesh);
   }
   mount(host,6.75,3.32);
+  host.classList.add('ready');
   let target=0,turn=0,last=0;
   canvas.onpointermove=e=>target=(e.offsetX/canvas.clientWidth-.5)*.55;
   canvas.onpointerleave=()=>target=0;
@@ -100,6 +109,7 @@ export function showcase(host){
 }
 const previews=new Map();
 export function preview(id,variant=0){
+  ensureRenderer();
   const key=id+variant;
   if(!previews.has(key)){
     const {mesh}=toy(squishy(id,variant),true);
@@ -114,6 +124,7 @@ export function preview(id,variant=0){
 }
 export function editor(host,work,yaw=0){
   clear();
+  ensureRenderer();
   const {mesh,parts}=toy(work,false);
   mesh.rotation.y=yaw;
   if(work.shapeId==='bunny')mesh.position.y=-.33;

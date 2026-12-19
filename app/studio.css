@@ -16,7 +16,22 @@ button{font:inherit;color:inherit}button:focus-visible,a:focus-visible,input:foc
 #showcase{position:relative;width:min(1100px,100%);height:clamp(275px,51svh,485px);margin:auto}
 #showcase canvas{position:absolute;width:100%;height:100%;inset:0;display:block}
 #showcase img{display:block;width:100%;height:100%;object-fit:contain}
-#showcase:has(canvas) img{visibility:hidden}
+#showcase.ready img{visibility:hidden}
+.wordmark{margin-right:auto}
+#help{border:1px solid #244d3830;color:var(--green);background:#fffdf9;border-radius:50%;width:38px;height:38px;font:700 21px Fredoka,sans-serif;cursor:pointer;margin-right:10px}
+#help:hover{background:var(--mint)}
+@media(max-width:360px){#help{margin-right:5px;width:34px;height:34px}.wordmark img{width:29px;height:29px}}
+#guide{width:min(380px,calc(100% - 28px));max-height:90dvh;box-sizing:border-box;overflow:auto;border:0;border-radius:8px;padding:14px 22px 26px;background:var(--cream);color:var(--green);box-shadow:0 20px 70px #18322840;text-align:center}
+#guide::backdrop{background:#1c362d75}
+.guide-head,.guide-actions{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#guideCount{margin-left:6px;color:#a64b60;font:600 16px Fredoka,sans-serif}
+#skipGuide{min-height:40px;border:0;background:none;color:var(--muted);cursor:pointer}
+#guideArt{width:min(190px,27svh);aspect-ratio:1;margin:0 auto;background:url(src/studio/guide.webp) 0 50%/400% 100% no-repeat;border-radius:50%}
+#guide h2{font-size:22px;margin:10px 0 6px}
+#guide p{color:var(--brown);margin:0 0 16px;text-align:left;line-height:1.75;min-height:7em}
+#prevGuide:disabled{visibility:hidden}
+#nextGuide{min-width:112px}
+@media(max-height:480px){#guideArt{display:none}#guide p{min-height:0}}
 .loading{min-height:55svh;display:grid;place-content:center;justify-items:center;gap:20px;color:var(--green)}
 .launch{display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:center;margin-bottom:50px}
 .cta,.plain{min-height:48px;border:0;border-radius:40px;padding:0 25px;cursor:pointer;display:inline-flex;gap:9px;align-items:center;justify-content:center;transition:transform .2s,box-shadow .2s}
@@ -38,6 +53,7 @@ button{font:inherit;color:inherit}button:focus-visible,a:focus-visible,input:foc
 .shelves strong{font:600 23px var(--display);color:var(--green)}
 .shelves span{display:flex;gap:clamp(6px,3vw,32px);align-items:center;justify-content:center}
 .thumbnail{display:block;aspect-ratio:1;background-size:400% 300%;transition:transform .22s}
+.missing-sheet-0 .sheet-0,.missing-sheet-1 .sheet-1{background:url(src/studio/mark.svg) center/55% no-repeat!important}
 .shelves .thumbnail{width:min(96px,20%)}
 .shelves .thumbnail:hover{transform:translateY(-5px) rotate(-4deg)}
 .shelves .icon{color:#bfaaa0}

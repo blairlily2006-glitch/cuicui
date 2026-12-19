@@ -884,6 +884,8 @@ function createSoftBody({THREE, renderer, scene, sun, fingers, events: ev, feedb
 
   let uiTick=0;
   function syncScene(){
+    dropMesh.visible=dropsLive;
+    shardMesh.visible=!!toy.bag;
     coreGeo.attributes.position.needsUpdate=true;coreGeo.computeVertexNormals();
     if(candySkin&&!frozen)candySkin.sample(points,coreGeo.attributes.normal.array);
     let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9,z0=1e9,z1=-1e9;
@@ -913,6 +915,7 @@ function createSoftBody({THREE, renderer, scene, sun, fingers, events: ev, feedb
       dummy.position.copy(c.p);dummy.quaternion.copy(c.q);dummy.scale.set(c.s,c.s*0.45,c.s*0.8);dummy.updateMatrix();
       crumbMesh.setMatrixAt(k,dummy.matrix);
     }
+    crumbMesh.visible=any;
     if(any)crumbMesh.instanceMatrix.needsUpdate=true;
     // 壳碎掉四成以上，才露出「揉圆」按钮
     if(++uiTick%8===0){
@@ -1115,6 +1118,8 @@ function createSoftBody({THREE, renderer, scene, sun, fingers, events: ev, feedb
 
   function advance(dt) {
     const previousFingers=lastFingerN,still=updateFreeze();
+    // Keep the release frame and any flying fragments, then let the GPU rest.
+    if(toy.studio&&still&&!previousFingers&&!fingers.size&&!dropsLive&&!juiceJU&&!crumbs.some(c=>c.on&&c.stuck<0))return false;
     if(!still) {
       simulate(dt,false);
       if(rounding>0){

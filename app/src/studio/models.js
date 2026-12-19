@@ -2,7 +2,9 @@ import * as T from 'three';
 import {fillingColor} from './catalog.js';
 export {squishy,ids,categories,catalog,members,physicsReady} from './catalog.js';
 
-const sphere=icosphere(4);
+// The module may download before the deferred clay-surface script has run.
+let sphere;
+const baseSphere=()=>sphere??=icosphere(4);
 const box=(x,y,z,p,w,h,d)=>{
   const k=(Math.abs(x)**p+Math.abs(y)**p+Math.abs(z)**p)**(-1/p);
   return [x*w*k,y*h*k,z*d*k];
@@ -35,7 +37,7 @@ export function shapeOf({shapeId:id,variant:v}) {
 
 // Surface ordering must match createSoftBody's icosphere, including its centering.
 export function geometryFor(work) {
-  const s=createClaySurface(T,sphere);
+  const s=createClaySurface(T,baseSphere());
   s.reshape({shape:shapeOf(work)});
   const geo=new T.BufferGeometry();
   geo.setAttribute('position',new T.BufferAttribute(s.rest,3));
@@ -45,6 +47,7 @@ export function geometryFor(work) {
   return geo;
 }
 export function bodyColors({shapeId:id,palette}) {
+  const sphere=baseSphere();
   const [a,b]=palette.map(c=>new T.Color(c)),c=new T.Color();
   const rgb=new Float32Array(sphere.v.length*3);
   sphere.v.forEach(([x,y,z],i)=>{

@@ -2,8 +2,21 @@ import {categories,catalog,ids,members,squishy,physicsReady,fillingColor} from '
 
 let T,align,anchor,makeToy,waxColors,waxLayer,waxFinish,clear,showcase,editor,draw;
 let engine,gameScripts;
+const mobile=matchMedia('(pointer: coarse), (max-width: 760px)').matches;
+function canPrefetch(){
+  const net=navigator.connection;
+  return !document.hidden&&!net?.saveData&&!/2g|3g/.test(net?.effectiveType||'');
+}
+async function surfaceReady(){
+  const script=$('script[src="src/physics/clay-surface.js"]');
+  if(!script.dataset.ready)await new Promise((resolve,reject)=>{
+    script.addEventListener('load',resolve,{once:true});
+    script.addEventListener('error',reject,{once:true});
+  });
+  if(typeof window.createClaySurface!=='function'||typeof window.icosphere!=='function')throw Error('Surface unavailable');
+}
 function loadEditor(){
-  return engine??=Promise.all([import('three'),import('./models.js'),import('./view.js')])
+  return engine??=Promise.all([import('three'),import('./models.js'),import('./view.js'),surfaceReady()])
     .then(([three,models,view])=>{
       T=three;
       ({align,anchor,makeToy,waxColors,waxLayer,waxFinish}=models);
@@ -24,7 +37,35 @@ function loadGame(){
 
 const $=s=>document.querySelector(s);
 const page=$('#page');
-const homeMarkup=page.innerHTML;
+let homeMarkup;
+const guide=$('#guide');
+const guideSteps=[
+  ['选一颗喜欢的捏捏','先选种类，再点一个造型。选好下方的款式，就能进入配色。'],
+  ['调颜色，加点小惊喜','分部位上色，勾选「爆浆内馅」就能选浆液颜色。下一步，给它贴上喜欢的装饰。'],
+  ['翻个面，裹上脆皮','在表面滑动刷蜡，点「背面」翻转，用左右箭头补齐侧面。覆盖达到 80% 后就能凝固。'],
+  ['捏一捏，听听脆响','保存后点「开始捏压」。按住捏扁，松手保留形状，点回转箭头复原。用摄像头时，先握拳再张开手掌，拿起后再握拳捏压。']
+];
+const guideKey='nini-guide-v1';
+let seenGuide=false;
+try{seenGuide=localStorage.getItem(guideKey)==='1';}catch{}
+function openGuide(){
+  let index=0;
+  function display(){
+    $('#guideCount').textContent=`${index+1} / ${guideSteps.length}`;
+    $('#guideArt').style.backgroundPositionX=`${index*100/(guideSteps.length-1)}%`;
+    $('#guideTitle').textContent=guideSteps[index][0];
+    $('#guideText').textContent=guideSteps[index][1];
+    $('#prevGuide').disabled=!index;
+    $('#nextGuide').textContent=index===guideSteps.length-1?'知道了':'下一步';
+  }
+  $('#prevGuide').onclick=()=>{if(index>0){index--;display();}};
+  $('#nextGuide').onclick=()=>{if(++index===guideSteps.length)guide.close();else display();};
+  $('#skipGuide').onclick=()=>guide.close();
+  display();
+  guide.showModal();
+  seenGuide=true;
+  try{localStorage.setItem(guideKey,'1');}catch{}
+}
 const steps=['category','shape','color','decorate','wax','complete'];
 const labels=['种类','造型','配色','装饰','裹蜡','完成'];
 const icon=name=>`<i class="icon" style="--i:url(vendor/lucide/icons/${name}.svg)"></i>`;
@@ -53,7 +94,7 @@ function persist(){
   catch{notice('浏览器无法保存当前进度');}
 }
 function home(){
-  if(!$('#begin'))page.innerHTML=homeMarkup;
+  if(!$('#begin .icon'))page.innerHTML=homeMarkup;
   $('#begin').disabled=false;
   $('#begin').onclick=restart;
   if(work&&!$('#resume')){
@@ -61,10 +102,25 @@ function home(){
     $('#resume').onclick=()=>go(limit());
   }
   const host=$('#showcase'),cover=host.querySelector('img');
-  // Let the cover paint before starting the optional animated scene.
-  const animate=()=>loadEditor().then(()=>{if(host.isConnected&&!host.querySelector('canvas'))showcase(host);}).catch(()=>{});
-  if(cover.complete)requestAnimationFrame(animate);
-  else cover.onload=cover.onerror=animate;
+  const animate=()=>{
+    if(canPrefetch())loadSheet(0);
+    if(mobile||!canPrefetch()||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    requestAnimationFrame(()=>{if(host.isConnected)loadEditor().then(()=>{
+      if(host.isConnected&&!host.querySelector('canvas'))showcase(host);
+    }).catch(()=>{});});
+  };
+  cover.onerror=()=>{
+    if(!host.isConnected)return;
+    if(!cover.dataset.retried){
+      cover.dataset.retried='1';
+      cover.src='src/studio/cover.webp?retry=1';
+    }else{
+      cover.onerror=null;
+      cover.src='src/studio/mark.svg';
+    }
+  };
+  cover.onload=animate;
+  if(cover.complete)cover.naturalWidth?animate():cover.onerror();
 }
 function restart(){
   category=null;work=null;persist();go('category');
@@ -77,9 +133,30 @@ function heading(title){
     ${index>0&&step!=='complete'?button('next','下一步 '+icon('arrow-right'),'cta'):''}</div></section>`;
   $('#back').onclick=()=>index?go(steps[index-1]):location.hash='#/';
 }
+const sheets=[];
+function loadSheet(index){
+  if(sheets[index])return;
+  const image=sheets[index]=new Image();
+  const url=`src/studio/models${index}.webp`;
+  const setSheet=src=>page.style.setProperty(`--models${index}`,`url("${src}")`);
+  image.onerror=()=>{
+    if(!image.src.endsWith('?retry=1')){
+      image.src=url+'?retry=1';
+      setSheet(image.src);
+    }else{
+      page.classList.add(`missing-sheet-${index}`);
+      sheets[index]=null;
+    }
+  };
+  image.onload=()=>page.classList.remove(`missing-sheet-${index}`);
+  image.src=url;
+  setSheet(url);
+}
 function thumbnail(id,variant=0){
   const i=ids.indexOf(id);
-  return `<i class="thumbnail" role="img" aria-label="${catalog[id].name}" style="background-image:url(src/studio/models${variant===1?1:0}.webp);background-position:${i%4*100/3}% ${Math.floor(i/4)*50}%"></i>`;
+  const sheet=variant===1?1:0;
+  loadSheet(sheet);
+  return `<i class="thumbnail sheet-${sheet}" role="img" aria-label="${catalog[id].name}" style="background-image:var(--models${sheet});background-position:${i%4*100/3}% ${Math.floor(i/4)*50}%"></i>`;
 }
 function chooseCategory(){
   heading('今天想做哪一类？');
@@ -465,8 +542,8 @@ async function saveWork(button,view){
     work.updatedAt=Date.now();
     persist();
     const data=structuredClone(work);
-    const thumb=view?view.canvas.toDataURL('image/png'):capture(data);
-    await putWork({id:data.id,work:data,updated:data.updatedAt,thumb});
+    const images=await capture(data,view);
+    await putWork({id:data.id,work:data,updated:data.updatedAt,...images});
     notice('已保存到我的 DIY 作品');
   }catch{notice('保存失败，请检查浏览器存储设置');}
   finally{button.disabled=false;}
@@ -482,15 +559,30 @@ function complete(){
   $('#save').onclick=e=>saveWork(e.currentTarget,view);
   $('#reedit').onclick=()=>go('color');
   $('#play').onclick=()=>location.hash='#/squish';
+  if(canPrefetch())loadGame().then(()=>{
+    if(step==='complete'&&canPrefetch())window.preloadHandTracker?.();
+  }).catch(()=>{});
 }
 function escapeText(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-function capture(data){
-  const holder=document.createElement('div');holder.className='capture';document.body.append(holder);
+async function capture(data,view){
+  let holder;
   try{
-    const view=editor(holder,data,0);
-    waxOverlay(view,data.wax);
-    return view.canvas.toDataURL('image/png');
-  }finally{holder.remove();clear();}
+    if(!view){
+      const visit=navigation;
+      await loadEditor();
+      if(visit!==navigation)throw Error('Page changed');
+      holder=document.createElement('div');holder.className='capture';document.body.append(holder);
+      view=editor(holder,data,0);
+      waxOverlay(view,data.wax);
+    }else draw();
+    const {canvas}=view,small=document.createElement('canvas');
+    const scale=Math.min(1,320/Math.max(canvas.width,canvas.height));
+    small.width=Math.round(canvas.width*scale);small.height=Math.round(canvas.height*scale);
+    small.getContext('2d').drawImage(canvas,0,0,small.width,small.height);
+    const thumb=small.toDataURL('image/webp',.85);
+    // Snapshot synchronously; encoding can finish after the editor is released.
+    return new Promise((resolve,reject)=>canvas.toBlob(png=>png?resolve({thumb,png}):reject(Error('PNG unavailable'))));
+  }finally{if(holder){holder.remove();clear();}}
 }
 async function collection(){
   page.innerHTML=`<section class="flow collection-page"><h1>我的 DIY 作品</h1><p>每一颗都是独一无二的。</p><div id="works"></div>
@@ -502,14 +594,15 @@ async function collection(){
     if(!list.isConnected)return;
     const saved=entries.find(e=>e.id===work?.id);
     if(limit()==='complete'&&(!saved||JSON.stringify(saved.work)!==JSON.stringify(work))){
-      await loadEditor();
-      if(!list.isConnected)return;
-      entries.unshift({id:'draft',work,thumb:capture(work),draft:true});
+      entries.unshift({id:'draft',work,draft:true});
     }
-    list.innerHTML=entries.length?`<div class="saved">${entries.map(e=>`<article><button class="reopen" data-view="${e.id}" title="查看作品">${e.thumb?`<img src="${e.thumb}" alt="${escapeText(e.work.title||e.work.name)}">`:thumbnail(e.work.shapeId,e.work.variant)}</button>
+    list.innerHTML=entries.length?`<div class="saved">${entries.map(e=>`<article><button class="reopen" data-view="${e.id}" title="查看作品">${e.thumb?`<img loading="lazy" decoding="async" alt="${escapeText(e.work.title||e.work.name)}">`:thumbnail(e.work.shapeId,e.work.variant)}</button>
       <h2>${escapeText(e.work.title||e.work.name)}</h2><p>${escapeText(e.work.name)} · ${e.draft?'当前作品，尚未保存':new Date(e.updated).toLocaleDateString('zh-CN')}</p>
       <div class="row"><button data-edit="${e.id}">${icon('pencil')}继续编辑</button><button data-wax="${e.id}">${icon('paintbrush')}重新裹蜡</button><button data-play="${e.id}" ${e.work.cured&&physicsReady(e.work.shapeId)?'':'disabled'}>${icon('arrow-right')}捏压</button><button data-export="${e.id}" aria-label="导出作品图片">${icon('download')}</button>${e.draft?'':`<button data-delete="${e.id}" aria-label="删除作品">${icon('trash-2')}</button>`}</div>
       ${physicsReady(e.work.shapeId)?'':'<p class="hint unavailable">捏压适配中</p>'}</article>`).join('')}</div>`:`<div class="empty"><span>♡</span><h2>还没有收藏作品</h2><p>完成第一颗捏捏后，它会留在这里。</p>${button('startfirst','开始制作 '+icon('arrow-right'),'cta')}</div>`;
+    list.querySelectorAll('.reopen').forEach((el,i)=>{
+      if(entries[i].thumb)el.querySelector('img').src=entries[i].thumb;
+    });
     $('#startfirst')?.addEventListener('click',restart);
     for(const action of ['view','edit','wax','play','delete','export']){
       bind(action,id=>{
@@ -521,7 +614,7 @@ async function collection(){
             if(list.isConnected)collection();
           }).catch(()=>notice('删除失败，请重试'));
         }
-        else if(action==='export')download(entry.thumb,`${entry.work.title||entry.work.name}.png`);
+        else if(action==='export')exportWork(entry).catch(()=>notice('导出失败，请重新加载后重试'));
         else{
           if(!entry.draft&&entries.some(e=>e.draft)&&!confirm('当前作品尚未保存，切换将替换这份草稿。继续吗？'))return;
           category=categories.findIndex((_,i)=>members(i).includes(entry.work.shapeId));
@@ -537,9 +630,12 @@ async function collection(){
     }
   }catch{list.innerHTML='<p class="hint">无法打开本地作品库。</p>';}
 }
-function download(url,name){
+async function exportWork(entry){
+  const png=entry.draft?(await capture(entry.work)).png:entry.png;
+  const url=png?URL.createObjectURL(png):entry.thumb;
   if(!url)return notice('这件作品还没有预览图');
-  const link=document.createElement('a');link.href=url;link.download=name;link.click();
+  const link=document.createElement('a');link.href=url;link.download=`${entry.work.title||entry.work.name}.png`;link.click();
+  if(png)setTimeout(()=>URL.revokeObjectURL(url),30000);
 }
 function limit(){
   if(!categories[category])return 'category';
@@ -547,13 +643,24 @@ function limit(){
   if(work.variant===null||work.variant===undefined)return 'shape';
   return !work.colored?'color':!work.decorated?'decorate':!work.cured?'wax':'complete';
 }
-let game,navigation=0;
-function loading(){
-  page.innerHTML=`<section class="loading"><p role="status">正在加载 3D 工作台…</p>${button('cancelLoad',icon('arrow-left')+'返回','plain')}</section>`;
+let game,navigation=0,loadTimer;
+function loading(error){
+  clearTimeout(loadTimer);
+  page.innerHTML=`<section class="loading"><p role="status"></p>${button('retryLoad','重新加载','cta')}${button('cancelLoad',icon('arrow-left')+'返回','plain')}</section>`;
+  const status=$('.loading p'),retry=$('#retryLoad');
+  status.textContent=error||'正在加载 3D 工作台…';
+  retry.hidden=!error;
+  retry.onclick=()=>location.reload();
+  if(!error)loadTimer=setTimeout(()=>{
+    status.textContent='加载时间较长，可以继续等待或重新加载。';
+    retry.hidden=false;
+  },12000);
   $('#cancelLoad').onclick=()=>location.hash=step==='color'?path('shape'):'#/';
 }
 async function route(){
   const visit=++navigation;
+  clearTimeout(loadTimer);
+  if(guide?.open)guide.close();
   clear?.();yaw=0;
   undoStack=[];future=[];
   game?.pause();
@@ -565,28 +672,30 @@ async function route(){
   step=steps.find(s=>hash===path(s));
   window.scrollTo(0,0);
   $('#app').hidden=true;$('#studio').hidden=false;
-  if(hash==='#/collection'){page.className='making';collection();return;}
+  if(hash==='#/collection'){page.classList.add('making');collection();return;}
   const play=hash==='#/squish'&&limit()==='complete';
   if((hash==='#/squish'&&!play)||steps.indexOf(step)>steps.indexOf(limit())){
     step=limit();history.replaceState(null,'',path(step));
   }
-  page.className=step?'making':'';
+  page.classList.toggle('making',!!step);
   const render={category:chooseCategory,shape:chooseShape,color,decorate,wax,complete}[step]||home;
   if(!play&&!step)return home();
   if(step==='category'||step==='shape'){
     render();
-    loadEditor().catch(()=>{});
+    if(step==='category'&&!seenGuide&&guide?.showModal)openGuide();
+    if(canPrefetch()&&(!mobile||step==='shape'))loadEditor().catch(()=>{});
     return;
   }
   try{
     if(!editor||(play&&!game))loading();
     if(play){
-      const [{RoomEnvironment}]=await Promise.all([import('three/addons/environments/RoomEnvironment.js'),loadEditor(),loadGame()]);
+      const [{RoomEnvironment}]=await Promise.all([mobile?{}:import('three/addons/environments/RoomEnvironment.js'),loadEditor(),loadGame()]);
       if(visit!==navigation)return;
       page.replaceChildren();
       $('#studio').hidden=true;$('#app').hidden=false;
       game??=window.startSqueezeGame(T,RoomEnvironment,makeToy);
       game.resume(structuredClone(work));
+      requestAnimationFrame(()=>{if(visit===navigation&&canPrefetch())window.preloadHandTracker?.();});
     }else{
       await loadEditor();
       if(visit===navigation)render();
@@ -595,11 +704,11 @@ async function route(){
     if(visit!==navigation)return;
     console.error(error);
     $('#app').hidden=true;$('#studio').hidden=false;
-    loading();
-    $('.loading p').textContent='3D 工作台加载失败，请检查网络和图形加速后刷新。';
-  }
+    loading('3D 工作台加载失败，请检查网络和图形加速后重试。');
+  }finally{if(visit===navigation)clearTimeout(loadTimer);}
 }
 export function startStudio(){
+  homeMarkup=page.innerHTML;
   try{
     const draft=JSON.parse(localStorage.getItem('nini-draft'));
     if(draft&&categories[draft.category]){
@@ -608,6 +717,20 @@ export function startStudio(){
     }
   }catch{}
   $('#saveGame').onclick=e=>saveWork(e.currentTarget);
+  if(guide?.showModal)$('#help').onclick=openGuide;
+  else if($('#help'))$('#help').hidden=true;
+  window.addEventListener('webglcontextlost',event=>{
+    const canvas=event.target;
+    if(canvas.closest?.('#showcase')){
+      $('#showcase').classList.remove('ready');
+      clear();
+    }else if(canvas.closest?.('#stage')||canvas.id==='gl'&&!$('#app').hidden){
+      game?.pause();
+      clear?.();
+      $('#app').hidden=true;$('#studio').hidden=false;
+      loading('图形渲染已中断，请重新加载以继续。');
+    }
+  },true);
   window.addEventListener('hashchange',route);
   route();
   window.__cuipiReady=true;

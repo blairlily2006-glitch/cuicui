@@ -19,7 +19,7 @@ async function handAsset(cache, url, size, signal, progress, compressed=false) {
     const abort = ()=>request.abort();
     if (signal.aborted) abort();
     signal.addEventListener('abort',abort,{once:true});
-    const idleMs = compressed && !attempt ? 4500 : 20000;
+    const idleMs = 20000;
     let timer = setTimeout(abort,idleMs);
     try {
       const response = await fetch(url, {signal:request.signal, cache:attempt ? 'reload' : 'default'});
@@ -57,12 +57,14 @@ async function handParts(cache, url, size, signal, progress, concurrency) {
   const chunkSize = 768 * 1024;
   const bytes = new Uint8Array(size);
   let next = 0, total = 0;
-  async function worker() {
+  async function worker(index) {
     while (next < size) {
       if (signal.aborted) throw signal.reason;
+      if (index >= concurrency) return;
       const offset = next;
       next += chunkSize;
       const path = `${url}.parts/${offset/chunkSize}.bin`;
+      const started = Date.now();
       let loaded = 0;
       const chunk = await handAsset(cache,path,Math.min(size-offset,chunkSize),signal,n=>{
         // A retry may report the beginning of the same chunk a second time.
@@ -72,9 +74,11 @@ async function handParts(cache, url, size, signal, progress, concurrency) {
         progress(total);
       },true);
       bytes.set(chunk,offset);
+      // Let slow transfers finish, but stop adding pressure on a congested link.
+      if (Date.now()-started > 3000) concurrency = Math.min(concurrency,2);
     }
   }
-  await Promise.all(Array.from({length:concurrency},worker));
+  await Promise.all(Array.from({length:concurrency},(_,index)=>worker(index)));
   return bytes;
 }
 
@@ -92,7 +96,7 @@ async function prepareHands(job) {
     if (percent <= job.percent) return;
     job.percent = percent;
     job.listeners.forEach(fn=>fn(percent));
-  },i===0 ? 6 : 4);
+  },navigator.connection?.downlink < 8 ? 2 : i===0 ? 6 : 4);
   const [model, runtime] = await Promise.all([
     download(handModel,0),
     (async()=>{

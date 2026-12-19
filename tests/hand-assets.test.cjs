@@ -49,6 +49,25 @@ test('only a truncated part retries and a subsequent visit can reuse all parts',
   }
 });
 
+test('slow first parts reduce concurrency without losing or repeating any part',async()=>{
+  let active=0,requests=0,peakAfterFirstBatch=0;
+  const size=768*1024;
+  const read=Function('Date','download',source+`
+    handAsset=download;
+    return handParts;
+  `)({now:()=>requests>=4?5000:0},async(_,path)=>{
+    const later=++requests>4;
+    if(later)peakAfterFirstBatch=Math.max(peakAfterFirstBatch,++active);
+    await new Promise(resolve=>setImmediate(resolve));
+    if(later)active--;
+    return new Uint8Array(size).fill(Number(path.split('/').pop().split('.')[0]));
+  });
+  const bytes=await read(null,url,10*size,new AbortController().signal,()=>{},4);
+  assert.equal(requests,10);
+  assert.equal(peakAfterFirstBatch,2);
+  for(let i=0;i<10;i++)assert.equal(bytes[i*size],i);
+});
+
 test('hand downloads retry truncated responses and reuse the valid cache entry',async()=>{
   let requests=0,stored;
   const cache={

@@ -559,9 +559,6 @@ function complete(){
   $('#save').onclick=e=>saveWork(e.currentTarget,view);
   $('#reedit').onclick=()=>go('color');
   $('#play').onclick=()=>location.hash='#/squish';
-  if(canPrefetch())loadGame().then(()=>{
-    if(step==='complete'&&canPrefetch())window.preloadHandTracker?.();
-  }).catch(()=>{});
 }
 function escapeText(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 async function capture(data,view){
@@ -698,7 +695,11 @@ async function route(){
       requestAnimationFrame(()=>{if(visit===navigation&&canPrefetch())window.preloadHandTracker?.();});
     }else{
       await loadEditor();
-      if(visit===navigation)render();
+      if(visit!==navigation)return;
+      render();
+      if(canPrefetch())loadGame().then(()=>{
+        if(visit===navigation&&canPrefetch())window.preloadHandTracker?.();
+      }).catch(()=>{});
     }
   }catch(error){
     if(visit!==navigation)return;

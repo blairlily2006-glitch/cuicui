@@ -84,9 +84,8 @@ function preloadHandTracker() {
   getHandJob().ready.catch(()=>{});
 }
 
-async function createHandTracker({signal,onProgress} = {}) {
-  const check = ()=>{ if (signal?.aborted) throw new DOMException('Cancelled','AbortError'); };
-  check();
+async function waitForHandAssets({signal,onProgress} = {}) {
+  if (signal?.aborted) throw new DOMException('Cancelled','AbortError');
   const job = getHandJob();
   const report = n=>onProgress?.(n);
   const cancel = ()=>{
@@ -98,13 +97,22 @@ async function createHandTracker({signal,onProgress} = {}) {
   };
   job.listeners.add(report);
   signal?.addEventListener('abort',cancel,{once:true});
-  let wasmUrl;
   try {
     report(job.percent);
-    const {HandLandmarker,files,wasm,model} = await job.ready;
-    check();
-    clearTimeout(job.expiry);
-    if (handJob === job) handJob = null;
+    const assets = await job.ready;
+    if (signal?.aborted) throw new DOMException('Cancelled','AbortError');
+    return assets;
+  } finally {
+    job.listeners.delete(report);
+    signal?.removeEventListener('abort',cancel);
+  }
+}
+
+async function createHandTracker({signal,onProgress,assets} = {}) {
+  const {HandLandmarker,files,wasm,model} = assets || await waitForHandAssets({signal,onProgress});
+  if (signal?.aborted) throw new DOMException('Cancelled','AbortError');
+  let wasmUrl;
+  try {
     wasmUrl = URL.createObjectURL(new Blob([wasm], {type:'application/wasm'}));
     const delegate = 'CPU';
     const landmarker = await HandLandmarker.createFromOptions({...files, wasmBinaryPath:wasmUrl}, {
@@ -112,11 +120,9 @@ async function createHandTracker({signal,onProgress} = {}) {
       runningMode:'VIDEO', numHands:2,
       minHandDetectionConfidence:0.5, minHandPresenceConfidence:0.5, minTrackingConfidence:0.5
     });
-    if (signal?.aborted) { landmarker.close(); check(); }
+    if (signal?.aborted) { landmarker.close(); throw new DOMException('Cancelled','AbortError'); }
     return {landmarker,delegate,modelSrc:'本地文件'};
   } finally {
-    job.listeners.delete(report);
-    signal?.removeEventListener('abort',cancel);
     if (wasmUrl) URL.revokeObjectURL(wasmUrl);
   }
 }

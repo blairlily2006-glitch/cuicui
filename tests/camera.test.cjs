@@ -8,7 +8,7 @@ const {setImmediate: tick} = require('node:timers/promises');
 
 const source = readFileSync(join(__dirname, '../app/src/input/gestures.js'), 'utf8');
 
-function setup(t) {
+function setup(t, waitForHandAssets=async()=>({})) {
   const nodes = {};
   const noop = () => {};
   const $ = selector => nodes[selector] ??= Object.assign(new EventTarget(), {
@@ -20,10 +20,10 @@ function setup(t) {
   const stream = {getTracks: () => [track], getVideoTracks: () => [track]};
   const media = {getUserMedia: async () => stream};
   const tracker = {close: t.mock.fn()};
-  const create = Function('document','window','navigator','HandPose','createHandTracker',
+  const create = Function('document','window','navigator','HandPose','createHandTracker','waitForHandAssets',
     `${source}\nreturn createGestureInput;`)(
     {querySelector: $, addEventListener: noop}, {isSecureContext: true, addEventListener: noop},
-    {mediaDevices: media}, {}, async () => ({landmarker: tracker})
+    {mediaDevices: media}, {}, async () => ({landmarker: tracker}), waitForHandAssets
   );
   const THREE = {MathUtils: {clamp: (x, lo, hi) => Math.min(hi, Math.max(lo, x))}, Vector3: class {}};
   const input = create({THREE, fingers: new Map(), getModel: noop});
@@ -32,11 +32,28 @@ function setup(t) {
   return {input, $, click, media, track, stream, tracker};
 }
 
+test('a slow hand download can be cancelled without ever opening the camera', async t => {
+  let release;
+  const {click, $, media} = setup(t,({onProgress})=>new Promise(resolve=>{
+    onProgress(32);
+    release=resolve;
+  }));
+  media.getUserMedia=t.mock.fn();
+  click('#camBtn');
+  assert.match($('#msg').textContent,/32%/);
+  click('#mouseBtn');
+  release({});
+  await tick();
+  assert.equal(media.getUserMedia.mock.callCount(),0);
+  assert.equal($('#camera').hidden,true);
+});
+
 test('a late camera grant after cancellation releases the stream without showing it', async t => {
   const {click, $, media, stream, track} = setup(t);
   let grant;
   media.getUserMedia = () => new Promise(resolve => { grant = resolve; });
   click('#camBtn');
+  await tick();
   click('#mouseBtn');
   grant(stream);
   await tick();

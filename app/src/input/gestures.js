@@ -107,11 +107,30 @@ function createGestureInput({THREE, camera, fingers, getModel, getToy, soft, fee
     go.hidden=cb.disabled=true;
     panel.hidden=$('#start').hidden=false;
     $('#mouseBtn').textContent='取消';
+    // Avoid holding a live video track through a slow first download.
+    loading=new AbortController();
+    const stalled=()=>cameraError('手势识别加载超时，请检查网络后重试。');
+    let assets;
+    try{
+      assets=await waitForHandAssets({
+        signal:loading.signal,
+        onProgress(percent){
+          if(request!==cameraRequest)return;
+          clearTimeout(timeout);
+          timeout=setTimeout(stalled,90000);
+          say(`正在加载手势识别 ${percent}%`);
+        }
+      });
+      if(request!==cameraRequest)return;
+      clearTimeout(timeout);
+    }catch(e){
+      if(request!==cameraRequest)return;
+      console.warn('手势资源加载失败',e);
+      return cameraError('手势资源加载失败，请检查网络后重试。');
+    }
     say('正在请求摄像头权限…');
     try{
-      const pending=navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:mobile?640:1280},height:{ideal:mobile?480:720},frameRate:{ideal:mobile?24:30}},audio:false});
-      window.preloadHandTracker?.();
-      const input=await pending;
+      const input=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:mobile?640:1280},height:{ideal:mobile?480:720},frameRate:{ideal:mobile?24:30}},audio:false});
       if(request!==cameraRequest){for(const track of input.getTracks())track.stop();return;}
       stream=input;
       stream.getVideoTracks()[0].addEventListener('ended',()=>{
@@ -132,20 +151,10 @@ function createGestureInput({THREE, camera, fingers, getModel, getToy, soft, fee
     }
     vw=video.videoWidth||1280;vh=video.videoHeight||720;
     if(!landmarker){
-      say('摄像头已开启，正在加载手势识别…');
+      say('摄像头已开启，正在启动手势识别…');
       try{
-        loading=new AbortController();
-        const stalled=()=>cameraError('手势识别加载超时，请检查网络后重试。');
         timeout=setTimeout(stalled,90000);
-        const tracker=(await createHandTracker({
-          signal:loading.signal,
-          onProgress(percent){
-            if(request!==cameraRequest)return;
-            clearTimeout(timeout);
-            timeout=setTimeout(stalled,90000);
-            say(percent<100?`正在加载手势识别 ${percent}%`:'正在启动手势识别…');
-          }
-        })).landmarker;
+        const tracker=(await createHandTracker({signal:loading.signal,assets})).landmarker;
         if(request!==cameraRequest){tracker.close();return;}
         clearTimeout(timeout);
         loading=null;
